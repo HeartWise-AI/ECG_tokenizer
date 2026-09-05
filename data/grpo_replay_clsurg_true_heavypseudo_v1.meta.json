@@ -1,0 +1,20 @@
+{
+  "source": "data/grpo_replay_clsurg_true_smallpseudo_v1.jsonl",
+  "output": "data/grpo_replay_clsurg_true_heavypseudo_v1.jsonl",
+  "purpose": "Train-only replay dataset with true classification/urgency labels and 5x current-best pseudo-label replay for fragile preservation categories.",
+  "checkpoint_for_pseudo_labels": "checkpoints/grpo_e4d_step50_sft_cls_urg_micro_v1/best_so_far.pt",
+  "seed": 20260540,
+  "true_rows": 1302,
+  "pseudo_rows_before_repeat": 630,
+  "pseudo_repeat": 5,
+  "total_rows": 4452,
+  "category_counts": {
+    "classification": 952,
+    "localization_qrs_axis": 600,
+    "category_rhythm": 750,
+    "interpretation": 1200,
+    "category_conduction": 600,
+    "urgency_assessment": 350
+  },
+  "test_path_hits": 0
+}

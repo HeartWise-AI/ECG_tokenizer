@@ -1,6 +1,7 @@
 """ECG Bridge modules for connecting ECG tokens to LLM embedding space."""
 
 import math
+import os
 import re
 import warnings
 from typing import Callable, Dict, List, Optional, Tuple, Union, cast, Literal, Sequence, TYPE_CHECKING
@@ -543,6 +544,7 @@ class ECGQFormerBridge(nn.Module):
         codebook_dropout: float = 0.0,
         mix_strategy: str = "softmax",
         token_axis: str = "channel",
+        kv_source: Optional[str] = None,
         codebook_dim: int = 82,
     ) -> None:
         super().__init__()
@@ -557,6 +559,16 @@ class ECGQFormerBridge(nn.Module):
             )
         if token_axis not in ("channel", "time"):
             raise ValueError(f"token_axis must be 'channel' or 'time'; got '{token_axis}'.")
+        # R1 disentanglement. `token_axis` and `kv_source` are INDEPENDENT: the axis says
+        # what a kv position IS (a channel or a time slice), the source says what fills it
+        # (learned embeddings of the discrete code ids, or the exact post-quant vector z).
+        # Our first time-axis run changed BOTH at once, so its measured gain is confounded.
+        # Default preserves that historical pairing so every existing checkpoint loads
+        # unchanged; the two new combinations are what separate the effects.
+        if kv_source is None:
+            kv_source = "continuous" if token_axis == "time" else "discrete"
+        if kv_source not in ("discrete", "continuous"):
+            raise ValueError(f"kv_source must be 'discrete' or 'continuous'; got '{kv_source}'.")
 
         self.vocab_size = int(vocab_size)
         self.pad_id = int(vocab_size)
@@ -568,6 +580,7 @@ class ECGQFormerBridge(nn.Module):
         self.mix_strategy = str(mix_strategy)
         self.token_axis = str(token_axis)
         self.codebook_dim = int(codebook_dim)
+        self.kv_source = str(kv_source)
 
         total_vocab = self.vocab_size + max(1, int(num_special_tokens))
         self.embed_tables = nn.ModuleList([
@@ -576,6 +589,29 @@ class ECGQFormerBridge(nn.Module):
         ])
 
         self.input_norm = nn.RMSNorm(d_mid)
+        if self.kv_source == "continuous":
+            object.__setattr__(self, "_frozen_rvq", None)
+        if self.token_axis == "time" and self.kv_source == "discrete":
+            # R1 arm A — time axis, discrete content. Transposing to time only works if the
+            # per-channel vector has ONE ENTRY PER TIME SLICE, so these tables embed each code
+            # id into codebook_dim (not d_mid) and sum over levels, mirroring z's shape exactly.
+            # The result is the same view as the continuous branch, filled with learned
+            # embeddings instead of the quantizer's own vectors; time_proj is shared.
+            self.time_embed_tables = nn.ModuleList([
+                nn.Embedding(total_vocab, self.codebook_dim)
+                for _ in range(self.num_codebooks)
+            ])
+        if self.token_axis == "channel" and self.kv_source == "continuous":
+            # R1 arm B — channel axis, continuous content. z is already channel-major, so this
+            # is a plain per-channel projection. Identity init on the first codebook_dim rows so
+            # step 0 feeds z itself, matching the time branch's convention.
+            self.chan_proj = nn.Linear(self.codebook_dim, d_mid)
+            with torch.no_grad():
+                self.chan_proj.weight.zero_()
+                self.chan_proj.weight[: self.codebook_dim, : self.codebook_dim] = torch.eye(
+                    self.codebook_dim
+                )
+                self.chan_proj.bias.zero_()
         if self.token_axis == "time":
             # Step 3.2: kv positions are TIME slices, not channels. Codes are assigned
             # per channel (RVQ dim=codebook_dim quantises the time course), so the ids
@@ -586,12 +622,13 @@ class ECGQFormerBridge(nn.Module):
             # project each time slice to d_mid with an identity init: at step 0 the kv
             # features ARE zᵀ (+PE) — the probe-validated view. The quantizer is attached
             # by reference via attach_quantizer() and is NOT part of this module's params.
-            object.__setattr__(self, "_frozen_rvq", None)
             self.time_proj = nn.Linear(self.num_steps, d_mid)
             with torch.no_grad():
                 self.time_proj.weight.zero_()
                 self.time_proj.weight[: self.num_steps, : self.num_steps] = torch.eye(self.num_steps)
                 self.time_proj.bias.zero_()
+        elif self.kv_source == "continuous":
+            pass  # channel + continuous fuses nothing: z is already one vector per channel
         elif self.mix_strategy == "softmax":
             self.mix_gate = nn.Sequential(
                 nn.Linear(self.num_codebooks * d_mid, d_mid),
@@ -634,14 +671,14 @@ class ECGQFormerBridge(nn.Module):
         self.dropout = nn.Dropout(dropout if dropout and dropout > 0 else 0.0)
 
     def attach_quantizer(self, rvq: nn.Module) -> None:
-        """Attach the FROZEN ResidualVQ by reference (token_axis='time' only).
+        """Attach the FROZEN ResidualVQ by reference (kv_source='continuous' only).
 
         Stored via object.__setattr__ so it is NOT registered as a submodule: its
         weights stay out of this bridge's state_dict/optimizer and are owned by the
         tokenizer that loaded them. A reference stays valid if the owner loads new
         weights in place afterwards."""
-        if self.token_axis != "time":
-            raise RuntimeError("attach_quantizer is only meaningful for token_axis='time'.")
+        if self.kv_source != "continuous":
+            raise RuntimeError("attach_quantizer is only meaningful for kv_source='continuous'.")
         if not hasattr(rvq, "get_output_from_indices"):
             raise TypeError("attach_quantizer expects a ResidualVQ with get_output_from_indices.")
         cb = getattr(rvq, "codebooks", None)
@@ -687,6 +724,61 @@ class ECGQFormerBridge(nn.Module):
             self.time_pe_cache = pe
         return self.time_pe_cache[:length].to(device=device, dtype=dtype)
 
+    def _rebuild_z(self, ids: torch.Tensor) -> torch.Tensor:
+        """Decode code ids [B, L(channels), num_codebooks] back to the exact post-quant
+        tensor z [B, L, codebook_dim] through the frozen quantizer.
+
+        Goes through the quantizer rather than any static table because the x1_split RVQ uses
+        implicit neural codebooks: levels >=1 are MLP-conditioned on the running sum, so no
+        lookup reproduces them. The INC decode materialises large per-level intermediates, so
+        rebuild in small batch chunks — z itself is tiny (B x 128 x 82).
+
+        Two opt-in env diagnostics; absent => normal behaviour.
+          ECG_RVQ_DEPTH=k   feed only the first k codebooks (cumulative-depth sweep)
+          ECG_ABLATE_SIGNAL=1  zero z (measures how much score comes from the language prior)
+        """
+        rvq = getattr(self, "_frozen_rvq", None)
+        if rvq is None:
+            raise RuntimeError(
+                "kv_source='continuous' requires attach_quantizer(rvq) before the first forward."
+            )
+        ids_safe = ids.clamp(max=self.vocab_size - 1)
+        _saved_qd = None
+
+        # The library reconstructs from fewer levels by masking dropped ones with -1, and guards
+        # that path behind quantize_dropout > 0 (ours is off). Two ways we can arrive with fewer
+        # levels than the quantizer has, and BOTH need the mask + the guard flipped:
+        #   1. num_codebooks_kept < num_quantizers -> the ids tensor is already truncated before
+        #      it reaches us (config-driven; how a depth-2 bridge is trained).
+        #   2. ECG_RVQ_DEPTH=k -> the inference-time cumulative-depth sweep.
+        n_levels = getattr(rvq, "num_quantizers", ids_safe.size(-1))
+        if ids_safe.size(-1) < n_levels:
+            pad = torch.full(
+                (*ids_safe.shape[:-1], n_levels - ids_safe.size(-1)), -1,
+                dtype=ids_safe.dtype, device=ids_safe.device,
+            )
+            ids_safe = torch.cat([ids_safe, pad], dim=-1)
+        if os.environ.get("ECG_RVQ_DEPTH"):
+            k = max(1, min(int(os.environ["ECG_RVQ_DEPTH"]), ids_safe.size(-1)))
+            ids_safe = ids_safe.clone()
+            ids_safe[..., k:] = -1
+        if (ids_safe < 0).any():
+            _saved_qd = rvq.quantize_dropout
+            rvq.quantize_dropout = True
+        chunk = int(getattr(self, "rebuild_chunk", 64) or 64)
+        try:
+            with torch.no_grad():
+                z = torch.cat([
+                    rvq.get_output_from_indices(ids_safe[i:i + chunk])
+                    for i in range(0, ids_safe.size(0), chunk)
+                ], dim=0)
+        finally:
+            if _saved_qd is not None:
+                rvq.quantize_dropout = _saved_qd
+        if os.environ.get("ECG_ABLATE_SIGNAL") == "1":
+            z = torch.zeros_like(z)
+        return z
+
     def _embed_and_fuse(self, ecg_ids: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         """Embed per-codebook ids and fuse them into one vector per position.
 
@@ -705,32 +797,53 @@ class ECGQFormerBridge(nn.Module):
         if self.pad_id is not None:
             valid_levels = valid_levels & (original_ids != self.pad_id)
 
-        if self.token_axis == "time":
-            rvq = getattr(self, "_frozen_rvq", None)
-            if rvq is None:
-                raise RuntimeError(
-                    "token_axis='time' requires attach_quantizer(rvq) before the first forward."
-                )
-            # ids: [B, L(channels), num_codebooks] -> exact post-quant tensor z through the
-            # frozen quantizer decode (handles implicit-neural-codebook levels correctly).
-            # The INC decode materialises large per-level intermediates, so rebuild in
-            # small batch chunks — z itself is tiny (B x 128 x 82).
-            ids_safe = ids.clamp(max=self.vocab_size - 1)
-            chunk = int(getattr(self, "rebuild_chunk", 64) or 64)
-            with torch.no_grad():
-                parts = [
-                    rvq.get_output_from_indices(ids_safe[i:i + chunk])
-                    for i in range(0, ids_safe.size(0), chunk)
-                ]
-                z = torch.cat(parts, dim=0)                      # [B, L, codebook_dim]
-            z = z.to(dtype=self.time_proj.weight.dtype)
-            zt = z.permute(0, 2, 1)                              # [B, D(time), L(channels)]
-            mixed = self.time_proj(zt)
-            time_pe = self._time_pe(self.codebook_dim, mixed.size(-1), mixed.device, mixed.dtype)
-            mixed = mixed + time_pe.unsqueeze(0)
+        if self.kv_source == "continuous":
+            z = self._rebuild_z(ids)                             # [B, L(channels), codebook_dim]
+            if self.token_axis == "time":
+                z = z.to(dtype=self.time_proj.weight.dtype)
+                mixed = self.time_proj(z.permute(0, 2, 1))       # [B, D(time), d_mid]
+                mixed = mixed + self._time_pe(
+                    self.codebook_dim, mixed.size(-1), mixed.device, mixed.dtype
+                ).unsqueeze(0)
+                mixed = self.input_norm(mixed)
+                mixed = self.dropout(mixed)
+                # every time slice of a full-length ECG is a valid kv position
+                valid_positions = torch.ones(batch_size, self.codebook_dim,
+                                             dtype=torch.bool, device=mixed.device)
+                return mixed, valid_positions
+            mixed = self.chan_proj(z.to(dtype=self.chan_proj.weight.dtype))
+            mixed = mixed + self._time_pe(
+                seq_len, mixed.size(-1), mixed.device, mixed.dtype
+            ).unsqueeze(0)
+            valid_positions = valid_levels.any(dim=-1)
+            mixed = mixed * valid_positions.unsqueeze(-1).to(mixed.dtype)
             mixed = self.input_norm(mixed)
             mixed = self.dropout(mixed)
-            # every time slice of a full-length ECG is a valid kv position
+            return mixed, valid_positions
+
+        if self.token_axis == "time":
+            # Discrete content on the time axis: sum the codebook_dim-wide learned embeddings
+            # over levels (RVQ is additive, so summing mirrors how z is built), then take the
+            # same transpose the continuous branch takes.
+            _depth = os.environ.get("ECG_RVQ_DEPTH")
+            level_keep = valid_levels
+            if _depth:
+                k = max(1, min(int(_depth), self.num_codebooks))
+                level_keep = level_keep.clone()
+                level_keep[..., k:] = False
+            e = torch.zeros(batch_size, seq_len, self.codebook_dim,
+                            device=ids.device, dtype=self.time_proj.weight.dtype)
+            for level, table in enumerate(self.time_embed_tables):
+                level_ids = ids[..., level].clamp(max=table.num_embeddings - 1)
+                e = e + table(level_ids) * level_keep[..., level].unsqueeze(-1).to(e.dtype)
+            if os.environ.get("ECG_ABLATE_SIGNAL") == "1":
+                e = torch.zeros_like(e)
+            mixed = self.time_proj(e.permute(0, 2, 1))
+            mixed = mixed + self._time_pe(
+                self.codebook_dim, mixed.size(-1), mixed.device, mixed.dtype
+            ).unsqueeze(0)
+            mixed = self.input_norm(mixed)
+            mixed = self.dropout(mixed)
             valid_positions = torch.ones(batch_size, self.codebook_dim,
                                          dtype=torch.bool, device=mixed.device)
             return mixed, valid_positions
@@ -1041,6 +1154,7 @@ class ECGQFormerBridgeStage1(ECGQFormerBridge):
         codebook_dropout: float = 0.0,
         mix_strategy: str = "softmax",
         token_axis: str = "channel",
+        kv_source: Optional[str] = None,
         codebook_dim: int = 82,
         *,
         txt_vocab_size: int,
@@ -1070,6 +1184,7 @@ class ECGQFormerBridgeStage1(ECGQFormerBridge):
             codebook_dropout=codebook_dropout,
             mix_strategy=mix_strategy,
             token_axis=token_axis,
+            kv_source=kv_source,
             codebook_dim=codebook_dim,
         )
 
@@ -1321,6 +1436,7 @@ class InstructionAwareECGQFormerBridge(ECGQFormerBridge):
         codebook_dropout: float = 0.0,
         mix_strategy: str = "softmax",
         token_axis: str = "channel",
+        kv_source: Optional[str] = None,
         codebook_dim: int = 82,
         *,
         cross_every: int = 2,
@@ -1341,6 +1457,7 @@ class InstructionAwareECGQFormerBridge(ECGQFormerBridge):
             codebook_dropout=codebook_dropout,
             mix_strategy=mix_strategy,
             token_axis=token_axis,
+            kv_source=kv_source,
             codebook_dim=codebook_dim,
         )
 

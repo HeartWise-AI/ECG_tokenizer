@@ -1,0 +1,27 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_replay_clsurg_true_smallpseudo_v1.jsonl",
+  "purpose": "Small train-only replay dataset: true classification/urgency labels plus repeated current-best pseudo labels for fragile preservation categories.",
+  "checkpoint_for_pseudo_labels": "checkpoints/grpo_e4d_step50_sft_cls_urg_micro_v1/best_so_far.pt",
+  "seed": 20260535,
+  "pseudo_plan": {
+    "interpretation": 80,
+    "category_rhythm": 50,
+    "category_conduction": 40,
+    "localization_qrs_axis": 40
+  },
+  "pseudo_repeat": 3,
+  "true_counts": {
+    "classification": 952,
+    "urgency_assessment": 350
+  },
+  "pseudo_counts": {
+    "interpretation": 240,
+    "category_rhythm": 150,
+    "category_conduction": 120,
+    "localization_qrs_axis": 120
+  },
+  "total_rows": 1932,
+  "test_path_hits": 0,
+  "skipped": 0
+}

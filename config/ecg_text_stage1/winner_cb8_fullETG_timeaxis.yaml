@@ -53,6 +53,9 @@ bridge_max_seq_len: !!int 128
 bridge_num_special_tokens: !!int 4
 bridge_bias_last_codebook: !!float 0.5
 bridge_codebook_dropout: !!float 0.0
+# NOTE (Aug 26): in token_axis=time this setting is INERT — _embed_and_fuse returns from the
+# time branch before the mix_strategy fusion runs. kv are continuous z rebuilt via
+# get_output_from_indices, NOT codebook embeddings. Kept only so the Stage-3 guard matches.
 bridge_mix_strategy: !!str "concat_linear"
 bridge_token_axis: !!str "time"
 num_query_tokens: !!int 32

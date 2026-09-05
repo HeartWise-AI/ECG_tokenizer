@@ -1,0 +1,15 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_repair_classification_rhythm_v1.jsonl",
+  "purpose": "Single-model continuation repair set for categories that regressed at grpo_e4d_gtanchor_early_v2 step50.",
+  "categories": [
+    "category_rhythm",
+    "classification"
+  ],
+  "counts": {
+    "category_rhythm": 952,
+    "classification": 952
+  },
+  "total_rows": 1904,
+  "test_path_hits": 0
+}

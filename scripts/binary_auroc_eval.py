@@ -114,6 +114,7 @@ def load_model(checkpoint_path: str, device: str = "cuda:0"):
         bridge_codebook_dropout=getattr(cfg, "bridge_codebook_dropout", 0.0),
         bridge_mix_strategy=getattr(cfg, "bridge_mix_strategy", None),
         bridge_token_axis=getattr(cfg, "bridge_token_axis", None),
+        bridge_kv_source=getattr(cfg, "bridge_kv_source", None),
         bridge_cross_every=getattr(cfg, "bridge_cross_every", 2),
         instruction_dropout=0.0,
         use_lora=use_lora,

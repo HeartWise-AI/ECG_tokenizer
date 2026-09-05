@@ -261,6 +261,8 @@ class MedGemmaDecoder(nn.Module):
         qformer_codebook_dropout = float(unused_kwargs.pop("bridge_codebook_dropout", 0.0))
         qformer_mix_strategy = str(unused_kwargs.pop("bridge_mix_strategy", "softmax") or "softmax")
         qformer_token_axis = str(unused_kwargs.pop("bridge_token_axis", "channel") or "channel")
+        # None => the bridge picks the historical pairing (time->continuous, channel->discrete)
+        qformer_kv_source = unused_kwargs.pop("bridge_kv_source", None) or None
         qformer_cross_every = int(unused_kwargs.pop("bridge_cross_every", 2))
         instruction_dropout = float(unused_kwargs.pop("instruction_dropout", 0.0))
 
@@ -433,6 +435,7 @@ class MedGemmaDecoder(nn.Module):
                 codebook_dropout=qformer_codebook_dropout,
                 mix_strategy=qformer_mix_strategy,
                 token_axis=qformer_token_axis,
+                kv_source=qformer_kv_source,
                 cross_every=qformer_cross_every,
             )
             self.bridge_config = {
@@ -469,6 +472,7 @@ class MedGemmaDecoder(nn.Module):
                 codebook_dropout=qformer_codebook_dropout,
                 mix_strategy=qformer_mix_strategy,
                 token_axis=qformer_token_axis,
+                kv_source=qformer_kv_source,
             )
             self.bridge_config = {
                 "style": "qformer",
@@ -1051,7 +1055,8 @@ class MedGemmaDecoder(nn.Module):
         # mix_strategy / token_axis are structural (different fusion parameters and kv
         # geometry): a mismatch makes strict=False loading silently drop weights, so fail hard.
         for cfg_key, attr in (("bridge_mix_strategy", "mix_strategy"),
-                              ("bridge_token_axis", "token_axis")):
+                              ("bridge_token_axis", "token_axis"),
+                              ("bridge_kv_source", "kv_source")):
             expected = cfg.get(cfg_key)
             actual = getattr(self.bridge, attr, None)
             if expected is not None and actual is not None and str(expected) != str(actual):

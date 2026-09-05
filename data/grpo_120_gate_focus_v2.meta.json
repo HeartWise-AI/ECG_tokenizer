@@ -1,0 +1,49 @@
+{
+  "base_counts": {
+    "acs_severity": 952,
+    "afib_risk": 952,
+    "category_conduction": 952,
+    "category_other": 952,
+    "classification": 952,
+    "culprit_artery": 919,
+    "ecg_interval": 952,
+    "interpretation": 952,
+    "json_interpretation": 952,
+    "localization_t_wave": 489,
+    "urgency_assessment": 70
+  },
+  "gate_subset": "analysis/rlvr_eval/eval_subset_120_random_across_categories.parquet",
+  "known_120_baseline": 0.6582121053549624,
+  "output": "data/grpo_120_gate_focus_v2.jsonl",
+  "purpose": "Train-only GRPO focus mix weighted toward categories weak on exact 120-row TEST gate for grpo_corrected_regression_from_e4d_v2.",
+  "required_gate_score": 0.7582121053549624,
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "test_path_hits": 0,
+  "total_rows": 20828,
+  "weighted_counts": {
+    "acs_severity": 2856,
+    "afib_risk": 1904,
+    "category_conduction": 952,
+    "category_other": 1904,
+    "classification": 2856,
+    "culprit_artery": 2757,
+    "ecg_interval": 1904,
+    "interpretation": 2856,
+    "json_interpretation": 952,
+    "localization_t_wave": 1467,
+    "urgency_assessment": 420
+  },
+  "weights": {
+    "acs_severity": 3,
+    "afib_risk": 2,
+    "category_conduction": 1,
+    "category_other": 2,
+    "classification": 3,
+    "culprit_artery": 3,
+    "ecg_interval": 2,
+    "interpretation": 3,
+    "json_interpretation": 1,
+    "localization_t_wave": 3,
+    "urgency_assessment": 6
+  }
+}

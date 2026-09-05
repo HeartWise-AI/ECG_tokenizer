@@ -85,7 +85,25 @@ def extract_full(enc, q, paths, dev, bs=64, length=2500):
                 s = np.pad(s, ((0, length - s.shape[0]), (0, 0)))
             sigs.append(np.transpose(s[:length], (1, 0)))
         x = torch.from_numpy(np.stack(sigs)).to(dev)
-        z, _, _ = q(enc(x))
+        h = enc(x)
+        if _RVQ_DEPTH is None:
+            z, _, _ = q(h)                       # full 8-codebook post-quant tensor
+        else:
+            # Reconstruct z from only the first k codebooks, so the probe measures what
+            # SURVIVES the discrete bottleneck at that depth rather than the continuous
+            # tensor. Dropped levels are masked with -1; the library guards that path
+            # behind quantize_dropout>0, so flip it for the call only.
+            rvq = getattr(q, "quantizer", q)
+            _, ids, _ = q(h)
+            k = max(1, min(_RVQ_DEPTH, ids.size(-1)))
+            ids = ids.clone(); ids[..., k:] = -1
+            saved = rvq.quantize_dropout; rvq.quantize_dropout = True
+            try:
+                with torch.no_grad():
+                    z = torch.cat([rvq.get_output_from_indices(ids[j:j+64])
+                                   for j in range(0, ids.size(0), 64)], dim=0)
+            finally:
+                rvq.quantize_dropout = saved
         out.append(z.detach().to(torch.float16).cpu().numpy())
         if i % (bs * 50) == 0:
             print(f"    {i}/{len(paths)}", flush=True)
@@ -130,17 +148,31 @@ def _fit(Xtr, ytr, Xte, kind, dev, steps=400, lr=0.05, wd=1e-3, seed=0):
         return scores(Xte).cpu().numpy()
 
 
+_RVQ_DEPTH = None
+
+
 def main():
+    global _RVQ_DEPTH
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default="checkpoints/x1_split/tokenizer_aux_final.pt")
     ap.add_argument("--tag", default="X1_SPLIT")
-    ap.add_argument("--device", type=int, default=0)
+    ap.add_argument("--device", type=int, default=0, help="GPU index, or -1 for CPU")
     ap.add_argument("--n", type=int, default=10000)
+    ap.add_argument("--rvq_depth", type=int, default=None,
+                    help="reconstruct z from the first k codebooks only "
+                         "(default: full continuous post-quant tensor)")
     ap.add_argument("--group_col", default="new_PatientID")
     ap.add_argument("--out", default="/volume/ECG_tokenizer/analysis/tokenizer_axis_probe")
     a = ap.parse_args()
+    _RVQ_DEPTH = a.rvq_depth
+    if _RVQ_DEPTH is not None:
+        # keep the tag distinct so each depth gets its own z-cache and result file;
+        # sharing a cache across depths would silently probe the wrong tensor.
+        a.tag = f"{a.tag}_d{_RVQ_DEPTH}"
     os.makedirs(a.out, exist_ok=True)
-    dev = torch.device("cuda", a.device)
+    # device < 0 => CPU. Used when the GPUs are busy with training runs we must not
+    # risk OOMing; the probe is small enough to be CPU-feasible.
+    dev = torch.device("cuda", a.device) if a.device >= 0 else torch.device("cpu")
 
     qa = pd.read_parquet(QA_TEST, columns=(
         ["waveform_name", "waveform_path_psa", "dataset", "deepecho_Visually_Estimated_EF",

@@ -1,0 +1,131 @@
+# Multi-ECG SMOKE TEST: resume e4dw86nh, train a few steps on the multi-ECG dataset.
+# Single GPU, tiny batch, max_train_steps small, val generation skipped.
+pipeline_project: "ECG_Tokenizer_LLM_Finetuning"
+model_name: "ECG_Tokenizer_Wrapper"
+runner_name: "ECG_Tokenizer_LLM_Finetuning"
+run_mode: "train"
+num_epochs: 1
+seed: 42
+training_phases:
+  phase1_alignment:
+    epochs: 1
+    freeze_llm: true
+    use_lora: true
+    llm_lr: 5.0e-5
+    ecg_embedding_lr: 0.0
+    adapter_lr: 5.0e-4
+    cross_attention_lr: 5.0e-4
+    warmup_steps: 0
+    debug_config:
+      log_gradient_norms: true
+debug_config:
+  log_gradient_norms: true
+  show_sample_outputs: false
+  log_frequency: 1
+base_checkpoint_path: "checkpoints"
+pretrained_tokenizer_path: !!str "/media/data1/models/ECG_Tokenizer/ECG_Tokenizer_Reconstruction/tfq5q94l_20250622-004552/best_model_epoch_10.pt"
+resume_checkpoint_path: !!str "/media/data1/models/ECG_Tokenizer/e4dw86nh_20251220-232839/best_model.pt"
+wandb_project: "ECG_tokenizer_MedGemma"
+wandb_entity: "mhi_ai"
+use_wandb: false
+# Optimizer & scheduler
+llm_lr: 5.0e-5
+adapter_lr: 5.0e-4
+llm_weight_decay: 1.0e-5
+adapter_weight_decay: 1.0e-5
+scheduler_type: "cosine_with_warmup"
+lr_step_period: 1
+factor: 0.5
+optimizer: "AdamW"
+step_size: 1
+gamma: 0.8
+num_warmup_percent: 0.0
+num_hard_restarts_cycles: 0.5
+warm_restart_tmult: 2
+# Stage-1 bridge
+stage1_checkpoint_path: "checkpoints/ECG_Text_Stage1/ecg_text_stage1/BEST_QFORMER_MEDGEMMA_j4bb0w33_20251113-141927/checkpoints/stage1_last_epoch_010.pt"
+decoder_mode: "llm"
+decoder_name: "MedGemma_Decoder"
+tokenizer_name: "google/medgemma-4b-it"
+use_auto_processor: false
+max_token_length: 640
+num_ecg_tokens: 0
+instruct_mode: true
+prefix_tuning: false
+huggingface_model_name: "google/medgemma-4b-it"
+medgemma_prompt_style: true
+# Bridge
+bridge_name: "InstructionAwareECGQFormerBridge"
+bridge_mid_dim: 768
+bridge_num_heads: 12
+bridge_dropout: 0.1
+bridge_num_special_tokens: 4
+num_query_tokens: 32
+bridge_qformer_layers: 10
+bridge_text_hidden_size: 768
+bridge_bias_last_codebook: 0.5
+bridge_codebook_dropout: 0.0
+bridge_cross_every: 2
+instruction_dropout: 0.2
+use_cross_attention: false
+num_attention_heads: 8
+intermediate_dim: 1024
+# Codebook
+num_codebooks_kept: 8
+codebook_offset: -1
+num_quantizers: 8
+ecg_codebook_size: 512
+llm_input_embedding_size: 2560
+# LoRA
+use_lora: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_top_k_layers: 12
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+lora_bias: "none"
+# ============================================================
+# MULTI-ECG dataset (single-dataset path)
+# ============================================================
+train_dataset_path: "/volume/ECG_tokenizer/output/multi_ecg/multi_ecg_train.parquet"
+validation_dataset_path: "/volume/ECG_tokenizer/output/multi_ecg/multi_ecg_val.parquet"
+signal_path_column: "waveform_path_psa"
+signal_paths_column: "signal_paths"
+max_ecgs: 8
+prompt_column: "prompt"
+answer_column: "generated_answer"
+category_column: "prompt_category"
+use_weighted_sampling: false
+num_workers: 4
+batch_size: 4
+ecg_waveform_length: 2500
+ecg_num_leads: 12
+metrics:
+  - "rouge"
+compute_category_metrics: false
+pattern_loss_weight: 0
+pattern_bce_pos_weight: 1.0
+gradient_accumulation_steps: 1
+dataloader_pin_memory: true
+max_sequence_length: 768
+# smoke controls
+max_train_steps: 8
+skip_val_generation: true
+validation_step_interval: 100000
+validation_subset_size: 16
+validation_balance_prompt_categories: false
+validation_sampling_seed: 42
+train_metric_interval: 100000
+enable_attention_visualization: false
+plot_validation_ecgs: false
+default_generation_kwargs:
+  do_sample: false
+  temperature: 0.0
+  max_new_tokens: 32
+  min_new_tokens: 0
+  force_json: false
+use_cf_eval: false

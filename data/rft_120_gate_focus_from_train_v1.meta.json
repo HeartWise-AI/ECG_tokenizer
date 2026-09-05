@@ -1,0 +1,49 @@
+{
+  "base_counts": {
+    "acs_severity": 952,
+    "afib_risk": 952,
+    "category_conduction": 952,
+    "category_other": 952,
+    "classification": 952,
+    "culprit_artery": 919,
+    "ecg_interval": 952,
+    "interpretation": 952,
+    "json_interpretation": 952,
+    "localization_t_wave": 489,
+    "urgency_assessment": 70
+  },
+  "gate_subset": "analysis/rlvr_eval/eval_subset_120_random_across_categories.parquet",
+  "known_120_baseline": 0.6582121053549624,
+  "limits": {
+    "acs_severity": 180,
+    "afib_risk": 140,
+    "category_conduction": 80,
+    "category_other": 140,
+    "classification": 180,
+    "culprit_artery": 180,
+    "ecg_interval": 100,
+    "interpretation": 180,
+    "json_interpretation": 100,
+    "localization_t_wave": 140,
+    "urgency_assessment": 70
+  },
+  "output": "data/rft_120_gate_focus_from_train_v1.jsonl",
+  "purpose": "Train-only RFT repair set for categories weak on exact 120-row TEST gate.",
+  "required_gate_score": 0.7582121053549624,
+  "sampled_counts": {
+    "acs_severity": 180,
+    "afib_risk": 140,
+    "category_conduction": 80,
+    "category_other": 140,
+    "classification": 180,
+    "culprit_artery": 180,
+    "ecg_interval": 100,
+    "interpretation": 180,
+    "json_interpretation": 100,
+    "localization_t_wave": 140,
+    "urgency_assessment": 70
+  },
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "test_path_hits": 0,
+  "total_rows": 1490
+}

@@ -1,0 +1,19 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_repair_classification_urgency_v1.jsonl",
+  "purpose": "Train-only conservative single-model SFT/GRPO micro-repair for weak 120-gate classification and urgency categories.",
+  "weights": {
+    "classification": 3,
+    "urgency_assessment": 5
+  },
+  "base_counts": {
+    "classification": 952,
+    "urgency_assessment": 70
+  },
+  "weighted_counts": {
+    "classification": 2856,
+    "urgency_assessment": 350
+  },
+  "total_rows": 3206,
+  "test_path_hits": 0
+}

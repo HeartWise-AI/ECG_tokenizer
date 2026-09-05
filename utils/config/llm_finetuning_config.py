@@ -85,6 +85,7 @@ class LLMFinetuningConfig(HeartWiseConfig):
     bridge_codebook_dropout: Optional[float] = None
     bridge_mix_strategy: Optional[str] = None
     bridge_token_axis: Optional[str] = None
+    bridge_kv_source: Optional[str] = None
     bridge_cross_every: Optional[int] = None
     # P1: parallel continuous-feature (pre-quantization) Perceiver path. When enabled, the
     # pre-quant encoder output is resampled into `continuous_num_tokens` soft tokens and

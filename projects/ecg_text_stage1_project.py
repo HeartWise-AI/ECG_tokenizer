@@ -232,6 +232,7 @@ class ECGTextStage1Project(BaseProject):
             codebook_dropout=float(self.config.bridge_codebook_dropout),
             mix_strategy=str(getattr(self.config, "bridge_mix_strategy", "softmax") or "softmax"),
             token_axis=str(getattr(self.config, "bridge_token_axis", "channel") or "channel"),
+            kv_source=getattr(self.config, "bridge_kv_source", None) or None,
             txt_vocab_size=txt_vocab_size,
             txt_pad_id=txt_pad_id,
             txt_cls_id=txt_cls_id,
@@ -239,12 +240,13 @@ class ECGTextStage1Project(BaseProject):
             bert_layers=bert_layers,
         ).to(device)
 
-        if getattr(bridge, "token_axis", "channel") == "time":
-            # time-axis kv rebuilds z from ids through the frozen quantizer decode
+        if getattr(bridge, "kv_source", "discrete") == "continuous":
+            # continuous kv rebuilds z from ids through the frozen quantizer decode
             # (x1_split uses implicit neural codebooks — static tables cannot reproduce z).
             rvq = getattr(quantizer, "quantizer", quantizer)
             bridge.attach_quantizer(rvq)
-            print("[Stage1] bridge token_axis=time: frozen quantizer attached")
+            print(f"[Stage1] bridge token_axis={bridge.token_axis} kv_source=continuous: "
+                  "frozen quantizer attached")
 
         optimizer = self._build_optimizer(bridge, text_encoder)
 

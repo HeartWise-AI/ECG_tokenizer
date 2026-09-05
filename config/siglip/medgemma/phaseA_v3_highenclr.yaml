@@ -1,0 +1,91 @@
+pipeline_project: !!str "SigLIP_Phase1"
+runner_name: !!str "SigLIP_Phase1_Runner"
+bridge_name: !!str "ECGProjectionBridge"
+run_mode: !!str "train"
+seed: !!int 42
+base_checkpoint_path: !!str "checkpoints"
+# Logging
+wandb_project: "ECG_siglip_phaseA_v3_highenclr"
+wandb_entity: !!str "mhi_ai"
+use_wandb: !!bool true
+# ---- Phase A-v2: per-ECG FREE-TEXT REPORT contrastive (ESI/MERL in-batch InfoNCE) ----
+# Score ECG bridge features against the batch's own free-text reports instead of
+# the fixed 222-label text bank. Duplicate reports are masked out of negatives.
+contrastive_text_mode: !!str "report"
+recall_log_examples: !!int 8
+# ---- Phase A: train the ECG ENCODER end-to-end with the contrastive loss ----
+# warm-start the encoder from the reconstruction checkpoint (tfq5q94l), feed RAW
+# continuous features (no quantization) into the bridge, and unfreeze the encoder.
+train_encoder: !!bool true
+encoder_lr: 1.5e-4   # v3: high (vs v2 2e-5) to actually shift the encoder
+use_quantized_bridge_inputs: !!bool false
+# Checkpoints & paths
+pretrained_encoder_checkpoint: !!str "/media/data1/models/ECG_Tokenizer/ECG_Tokenizer_Reconstruction/tfq5q94l_20250622-004552/best_model_epoch_10.pt"
+medgemma_model_name: !!str "google/medgemma-4b-it"
+text_bank_csv: !!str "/volume/ECG_tokenizer/output/siglip_full/text_bank.csv"
+mapping_csv: !!str "/volume/ECG_tokenizer/output/siglip_full/ecg_text_labels.csv"
+mapping_split: !!str "train"
+validation_text_bank_csv: !!null
+validation_mapping_csv: !!str "/volume/ECG_tokenizer/output/siglip_full/ecg_text_labels.csv"
+validation_mapping_split: !!str "test"
+text_embedding_cache_path: !!null
+checkpoint_dir: !!null
+# Data parameters
+waveform_length: !!int 2500
+num_leads: !!int 12
+normalize_waveforms: !!bool false
+lead_stats: !!null
+qa_positive_weight_multiplier: !!float 2.0
+batch_size: !!int 256
+num_workers: !!int 16
+num_epochs: !!int 30
+gradient_accumulation_steps: !!int 1
+# Optimizer
+optimizer: !!str "AdamW"
+lr: !!float 2.0e-4
+weight_decay: !!float 0.01
+# SigLIP weights (report-mode uses pure in-batch InfoNCE; label-bank negative
+# knobs below are inert in this mode but kept for config completeness).
+w_pos: !!float 1.0
+w_hardneg: !!float 3.0
+w_implneg: !!float 0.2
+k_impl: !!int 64
+max_hardneg_per_group: !!int 3
+implicit_negatives_per_batch: !!int 0
+implicit_negatives_per_row: !!int 8
+negatives_mode: !!str "per_row"
+# Mutual-exclusion aux loss is label-bank specific; disabled in report mode.
+mutual_exclusion_aux_weight: !!float 0.0
+temperature_init: !!float 0.07
+# Focal-InfoNCE is a label-bank construct; report mode uses plain symmetric
+# InfoNCE, so disable focal/tail here.
+focal_infonce: !!bool false
+focal_gamma_pos: !!float 0.0
+focal_gamma_neg: !!float 0.0
+focal_alpha_default: !!float 1.0
+focal_detach_weights: !!bool false
+loss_type: !!str "infonce"
+alpha_beta: !!float 0.999
+alpha_clip_min: !!float 0.5
+alpha_clip_max: !!float 8.0
+alpha_csv_name: !!str "class_weights.csv"
+tail_enable: !!bool false
+tail_select_mode: !!str "topN"
+tail_top_n: !!int 50
+tail_min_positives: !!int 10
+tail_alpha_boost: !!float 1.0
+# Bridge architecture
+bridge_hidden_size: !!int 2560
+bridge_num_layers: !!int 4
+bridge_num_heads: !!int 8
+bridge_dropout: !!float 0.1
+bridge_max_seq_len: !!int 128
+# LM / decoder loss disabled for Phase A (pure contrastive encoder training)
+lm_loss_weight: !!float 0.0
+siglip_loss_weight: !!float 1.0
+# Runtime
+dtype: !!str "bf16"
+log_every_steps: !!int 10
+checkpoint_every: !!int 1
+# Placeholder (resolved from the pretrained checkpoint config)
+encoder_name: !!null

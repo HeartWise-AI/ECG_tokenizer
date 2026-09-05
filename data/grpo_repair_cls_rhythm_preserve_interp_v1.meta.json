@@ -1,0 +1,37 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_repair_cls_rhythm_preserve_interp_v1.jsonl",
+  "purpose": "Continuation from valid v2 step50: repair classification/rhythm/AFib/ACS while preserving interpretation/conduction/QRS/coronary categories. Train split only.",
+  "weights": {
+    "classification": 3,
+    "category_rhythm": 2,
+    "interpretation": 2,
+    "category_conduction": 1,
+    "localization_qrs_axis": 1,
+    "culprit_artery": 1,
+    "acs_severity": 1,
+    "afib_risk": 1
+  },
+  "base_counts": {
+    "interpretation": 952,
+    "category_rhythm": 952,
+    "category_conduction": 952,
+    "classification": 952,
+    "localization_qrs_axis": 952,
+    "afib_risk": 952,
+    "acs_severity": 952,
+    "culprit_artery": 919
+  },
+  "weighted_counts": {
+    "interpretation": 1904,
+    "category_rhythm": 1904,
+    "category_conduction": 952,
+    "classification": 2856,
+    "localization_qrs_axis": 952,
+    "afib_risk": 952,
+    "acs_severity": 952,
+    "culprit_artery": 919
+  },
+  "total_rows": 11391,
+  "test_path_hits": 0
+}

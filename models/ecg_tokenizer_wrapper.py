@@ -898,6 +898,7 @@ class ECG_Tokenizer_Wrapper(nn.Module):
         bridge_codebook_dropout: Optional[float] = None,
         bridge_mix_strategy: Optional[str] = None,
         bridge_token_axis: Optional[str] = None,
+        bridge_kv_source: Optional[str] = None,
         bridge_cross_every: Optional[int] = None,
         instruction_dropout: float = 0.0,
         bridge_use_continuous_features: bool = False,
@@ -967,6 +968,7 @@ class ECG_Tokenizer_Wrapper(nn.Module):
         self.bridge_codebook_dropout = bridge_codebook_dropout
         self.bridge_mix_strategy = bridge_mix_strategy
         self.bridge_token_axis = bridge_token_axis
+        self.bridge_kv_source = bridge_kv_source
         self.bridge_cross_every = bridge_cross_every
         self.instruction_dropout = instruction_dropout
         self.use_continuous_features = bool(bridge_use_continuous_features)
@@ -1078,6 +1080,7 @@ class ECG_Tokenizer_Wrapper(nn.Module):
                         'bridge_codebook_dropout': bridge_codebook_dropout,
                         'bridge_mix_strategy': bridge_mix_strategy,
                         'bridge_token_axis': bridge_token_axis,
+                        'bridge_kv_source': bridge_kv_source,
                         'bridge_cross_every': bridge_cross_every,
                         'instruction_dropout': instruction_dropout,
                         # Projection-bridge knobs (unused by Q-Former, consumed by projection)
@@ -1103,6 +1106,7 @@ class ECG_Tokenizer_Wrapper(nn.Module):
                         'bridge_codebook_dropout',
                         'bridge_mix_strategy',
                         'bridge_token_axis',
+                        'bridge_kv_source',
                         'bridge_cross_every',
                         'instruction_dropout',
                     ):
@@ -1128,9 +1132,9 @@ class ECG_Tokenizer_Wrapper(nn.Module):
                 # token_axis='time' bridges rebuild z from ids through the frozen quantizer —
                 # attach by reference (stays valid when tokenizer weights load in place later).
                 _bridge = getattr(self.decoder, "bridge", None)
-                if _bridge is not None and getattr(_bridge, "token_axis", "channel") == "time":
+                if _bridge is not None and getattr(_bridge, "kv_source", "discrete") == "continuous":
                     _bridge.attach_quantizer(getattr(self.quantizer, "quantizer", self.quantizer))
-                    print("[Wrapper] time-axis bridge: frozen quantizer attached")
+                    print(f"[Wrapper] {getattr(_bridge, 'token_axis', '?')}-axis bridge: frozen quantizer attached (kv_source=continuous)")
 
                 # Apply LoRA to the LLM if requested
                 if use_lora and lora_config:

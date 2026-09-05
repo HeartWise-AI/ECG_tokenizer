@@ -1,0 +1,44 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_weak_binary_reward_v1.jsonl",
+  "purpose": "Train-only weak binary/structured categories for reward-ranked GRPO/self-imitation; no teacher-forced SFT labels.",
+  "seed": 20260544,
+  "category_weights": {
+    "classification": 3,
+    "urgency_assessment": 5,
+    "afib_risk": 2,
+    "structural_heart_disease": 2,
+    "acs_severity": 2,
+    "culprit_artery": 2,
+    "category_conduction": 1,
+    "localization_qrs_axis": 1,
+    "localization_t_wave": 1,
+    "category_other": 1
+  },
+  "source_counts": {
+    "category_conduction": 952,
+    "classification": 952,
+    "category_other": 952,
+    "localization_qrs_axis": 952,
+    "localization_t_wave": 489,
+    "urgency_assessment": 70,
+    "structural_heart_disease": 952,
+    "afib_risk": 952,
+    "acs_severity": 952,
+    "culprit_artery": 919
+  },
+  "weighted_counts": {
+    "category_conduction": 952,
+    "classification": 2856,
+    "category_other": 952,
+    "localization_qrs_axis": 952,
+    "localization_t_wave": 489,
+    "urgency_assessment": 350,
+    "structural_heart_disease": 1904,
+    "afib_risk": 1904,
+    "acs_severity": 1904,
+    "culprit_artery": 1838
+  },
+  "total_rows": 14101,
+  "test_path_hits": 0
+}

@@ -1,0 +1,21 @@
+{
+  "source_true": "data/grpo_repair_classification_urgency_v1.jsonl",
+  "source_pseudo": "data/grpo_replay_clsurg_true_smallpseudo_v1.jsonl",
+  "output": "data/grpo_replay_clsurg_weightedtrue_pseudo_ref_v1.jsonl",
+  "purpose": "Weighted true classification/urgency repair plus 5x current-best pseudo-label preservation rows for reference-anchored SFT.",
+  "checkpoint_for_pseudo_labels": "checkpoints/grpo_e4d_step50_sft_cls_urg_micro_v1/best_so_far.pt",
+  "seed": 20260541,
+  "true_rows": 3206,
+  "pseudo_rows_before_repeat": 630,
+  "pseudo_repeat": 5,
+  "total_rows": 6356,
+  "category_counts": {
+    "classification": 2856,
+    "category_conduction": 600,
+    "urgency_assessment": 350,
+    "localization_qrs_axis": 600,
+    "interpretation": 1200,
+    "category_rhythm": 750
+  },
+  "test_path_hits": 0
+}

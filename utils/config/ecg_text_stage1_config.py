@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from utils.enums import ConfigName
 from utils.registry import ConfigRegistry
@@ -71,6 +71,7 @@ class ECGTextStage1Config(HeartWiseConfig):
     checkpoint_dir: str | None
     bridge_mix_strategy: str = "softmax"
     bridge_token_axis: str = "channel"
+    bridge_kv_source: Optional[str] = None
     tail_enable: bool = False
     tail_select_mode: str = "topN"
     tail_top_n: int = 50

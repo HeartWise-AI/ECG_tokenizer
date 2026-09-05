@@ -1,0 +1,19 @@
+{
+  "source": "data/openrlhf_train_bert_payload_v1.jsonl",
+  "output": "data/grpo_repair_afib_structural_v1.jsonl",
+  "purpose": "Train-only micro repair for AFib risk and structural heart disease categories from current best single model.",
+  "weights": {
+    "afib_risk": 3,
+    "structural_heart_disease": 3
+  },
+  "base_counts": {
+    "structural_heart_disease": 952,
+    "afib_risk": 952
+  },
+  "weighted_counts": {
+    "structural_heart_disease": 2856,
+    "afib_risk": 2856
+  },
+  "total_rows": 5712,
+  "test_path_hits": 0
+}
