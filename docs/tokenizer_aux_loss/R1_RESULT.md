@@ -35,9 +35,22 @@ Each main effect is measurable twice — once at each level of the other factor.
 at the channel axis and null at the time axis — consistent with continuous `z` compensating for a
 weak axis rather than contributing anything of its own.
 
-**Additivity check.** champion − baseline measures **+0.0148 (95% CI +0.0119, +0.0177)**, and
-axis + content sums to **+0.0148**. The decomposition is exactly additive with no interaction,
-which is the strongest available evidence that the 2×2 measured what it was designed to.
+**Interaction.** ⚠️ **Corrected Sep 5** — an earlier version of this document claimed the
+decomposition was "exactly additive with no interaction… the strongest available evidence that
+the 2×2 measured what it was designed to." **That was wrong: it is an arithmetic tautology, not
+evidence.** axis@discrete + content@time = (A − base) + (champ − A) telescopes to champ − base
+*identically*, for any four numbers whatsoever. Verified: random inputs reproduce it exactly.
+
+The real interaction estimate is the difference between the two axis measurements:
+
+> axis@continuous − axis@discrete = +0.0084 − 0.0133 = **−0.0049**
+
+i.e. mildly **sub-additive** — axis and content partially substitute, which is what the content
+asymmetry already suggested (content helps only when the axis is weak). It is probably inside
+noise given the CIs, but it is *not* zero, and the paper claim must be "the axis effect
+replicates under both measurements" — never "the effects are additive".
+
+The conclusions are unaffected: the axis is dominant and significant twice over; content is not.
 
 ## Corrections to the record
 
@@ -66,9 +79,17 @@ which is the strongest available evidence that the 2×2 measured what it was des
   beats both pure axes.
 - **The bridge already accepts a time-major tokenizer by config** (`codebook_dim`, `num_steps`).
   ⚠️ But `token_axis`'s values **invert** meaning under one — rename before anyone runs it.
-- **Scale every delta against the 0.484 language-prior floor**, not the 0.66 headline: R0a
-  showed 62% of the judged score survives with the ECG zeroed, so these effects compete for the
-  0.201 signal-attributable span.
+- **Scale every delta against the language-prior floor, not the headline.** ⚠️ **Corrected
+  Sep 5** — an earlier version mixed the two weightings. They must be quoted as matched pairs:
+
+  | weighting | floor | headline | prior share | signal span |
+  |---|---|---|---|---|
+  | macro | 0.484 | 0.686 | **71%** | **0.202** |
+  | example-weighted | 0.410 | 0.660 | **62%** | **0.250** |
+
+  The earlier text paired the *macro* floor (0.484) with the *example-weighted* prior share (62%)
+  and headline (0.66) and the *macro* span (0.201). Pick one weighting per context and state
+  which — hazard R1c inverted a verdict on exactly this confusion once already.
 
 ## Provenance
 

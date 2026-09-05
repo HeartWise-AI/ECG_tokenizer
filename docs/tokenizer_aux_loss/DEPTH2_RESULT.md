@@ -71,7 +71,7 @@ with **per-category** results, since the predicted effect is concentrated in
 `json_interpretation` up would still be the win; a higher overall with `json_interpretation` flat
 would not be the claimed mechanism.
 
-Scale every delta against the **0.484 language-prior floor** (R0a), not the 0.66 headline.
+Scale every delta against the language-prior floor, not the headline — and quote the two weightings as MATCHED pairs (corrected Sep 5): macro floor 0.484 / headline 0.686 / prior 71% / span **0.202**; example-weighted floor 0.410 / headline 0.660 / prior 62% / span **0.250**. Mixing them (e.g. the 0.484 macro floor with the 62% example-weighted share) is the confusion behind hazard R1c.
 
 ## Cost note
 
