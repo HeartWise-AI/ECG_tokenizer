@@ -1,5 +1,39 @@
 # Depth-2 bridge — training on 2 of 8 codebooks beats training on 8
 
+> ## ⛔ VERDICT (Sep 7, Stage-3 + judge): REJECTED — the Stage-1 result did NOT transfer
+>
+> Full chain run per GOAL.md: Stage-3 retrain (`u9ihbna3`, 39.5 h, clean) → s3000 generation →
+> GT hash-check vs champion-era CSV (**match: 2e1659ac549c**, hazard R1b satisfied) → 8-shard
+> judge. Against the champion (72g2pvq9) on identical rows:
+>
+> | | macro | example-weighted | json_interpretation |
+> |---|---|---|---|
+> | champion (8 cb) | 0.6857 | 0.6598 | 0.560 |
+> | **depth-2 Stage-3** | 0.6795 | 0.6511 | **0.533** |
+> | delta | −0.0062 | −0.0087 | **−0.027** |
+>
+> **Pre-registered rule: `json_interpretation` = 0.533 ≤ 0.560 ⇒ mechanism REJECTED**, and the
+> overall is down on BOTH weightings — paired per-example delta −0.0087 (95% CI −0.0172,
+> −0.0001), which excludes zero. json_interp paired delta −0.0266 (95% CI −0.0545, +0.0014).
+>
+> **Two conclusions:**
+> 1. **The "consumption" mechanism is dead in its strong form.** Deep codebooks are not harmful
+>    noise once the LLM is trained WITH them. R0c's −0.033 at inference-time masking most likely
+>    reflected distribution shift (a bridge trained on 8 handed 2), not intrinsic harm — the
+>    caveat R0c itself carried ("a lower bound / different question") turned out to be the story.
+> 2. **Stage-1 ETG next-token accuracy is no longer a reliable judge predictor.** Depth-2 won
+>    Stage-1 at 10/10 epochs (+0.0073, p = 0.0043) and lost the judge (−0.0087, CI excludes 0).
+>    This is the FIRST counterexample to the 19-checkpoint concordance the decision rule in
+>    NEXT_STEPS §2 leans on. Every Stage-1-only comparison — including R1's — now carries this
+>    caveat until re-validated at Stage-3.
+>
+> **Bake-off impact:** the Mimi-style split-RVQ arm loses its primary internal motivation (route
+> fewer levels to the LLM). It retains only literature support. The time-major and FSQ arms are
+> unaffected. Do NOT deploy `num_codebooks_kept: 2`.
+>
+> Everything below this box is the (valid) Stage-1 record, kept for provenance.
+
+
 **Completed Sep 3 2026.** wandb `e2dotb7t`. Config
 `config/ecg_text_stage1/depth2_timeaxis_bridge_1gpu.yaml` — the champion recipe with one line
 changed, `num_codebooks_kept: 8 → 2`.
