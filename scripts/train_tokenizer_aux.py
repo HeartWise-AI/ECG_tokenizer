@@ -99,9 +99,15 @@ class ScalableEncoder(nn.Module):
         chs = [width, width * 2, width * 4, width * 6]
         layers = [nn.Conv1d(in_ch, chs[0], 15, stride=2, padding=7), nn.BatchNorm1d(chs[0]), nn.GELU()]
         c = chs[0]
-        for ci, nb in zip(chs, blocks):
+        # Native temporal resolution: 5 stride-2 stages give ~79 positions from 2500 samples,
+        # so out_len>100 with the legacy strides only makes adaptive_avg_pool1d INTERPOLATE —
+        # no new information (measured: the res-164 pool-only arm was null, see
+        # FIDUCIAL_FIDELITY.md addendum). For out_len>100 the LAST block runs at stride 1,
+        # doubling native resolution to ~157 so the pool target is real.
+        hi_res = out_len > 100
+        for bi, (ci, nb) in enumerate(zip(chs, blocks)):
             for b in range(nb):
-                stride = 2 if b == 0 else 1
+                stride = 2 if (b == 0 and not (hi_res and bi == len(blocks) - 1)) else 1
                 layers += [nn.Conv1d(c, ci, 7, stride=stride, padding=3), nn.BatchNorm1d(ci), nn.GELU(),
                            nn.Conv1d(ci, ci, 7, stride=1, padding=3), nn.BatchNorm1d(ci), nn.GELU()]
                 c = ci
