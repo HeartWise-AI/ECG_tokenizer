@@ -167,6 +167,8 @@ def main():
     ap.add_argument("--sem_codebooks", type=int, default=0, help="#1 split latent: route aux heads to first-N codebooks; recon uses all")
     ap.add_argument("--endp_weight", type=float, default=0.0, help="E2: weight on direct LVEF/AFib/SHD heads")
     ap.add_argument("--enc_width", type=int, default=0, help=">0 uses ScalableEncoder with this base width")
+    ap.add_argument("--out_len", type=int, default=82,
+                    help="encoder temporal resolution (latent steps for 10 s). 82=legacy ~122 ms/step; 164=~61 ms/step. Requires --enc_width>0; quantizer+decoder geometry follow.")
     ap.add_argument("--labels_from", default=None, help="parquet supplying the 77 labels if the manifest lacks them)")
     a = ap.parse_args()
 
@@ -190,14 +192,17 @@ def main():
     dl = DataLoader(ds, batch_size=a.batch_size, sampler=sampler, shuffle=sampler is None,
                     num_workers=a.num_workers, pin_memory=True, drop_last=True, persistent_workers=a.num_workers > 0)
 
-    enc = (ScalableEncoder(width=a.enc_width) if a.enc_width > 0
+    if a.out_len != 82 and a.enc_width <= 0:
+        raise SystemExit("--out_len != 82 requires --enc_width > 0 (ScalableEncoder only)")
+    enc = (ScalableEncoder(width=a.enc_width, out_len=a.out_len) if a.enc_width > 0
            else ModelRegistry.get("Residual_Conv_Encoder")()).to(dev)
     if ref:
         print(f"[model] encoder params: {sum(p.numel() for p in enc.parameters()):,}"
               f" ({'scaled w=' + str(a.enc_width) if a.enc_width > 0 else 'baseline 173K'})", flush=True)
     quant = ModelRegistry.get("ECG_Tokenizer_Quantizer")(
-        num_quantizers=a.num_quantizers, codebook_size=a.codebook_size).to(dev)
-    dec = ModelRegistry.get("Conv_Decoder")().to(dev)
+        num_quantizers=a.num_quantizers, codebook_size=a.codebook_size,
+        latent_dim=a.out_len).to(dev)
+    dec = ModelRegistry.get("Conv_Decoder")(in_len=a.out_len).to(dev)
     heads = AuxHeads().to(dev)
     mods = nn.ModuleDict({"enc": enc, "quant": quant, "dec": dec, "heads": heads})
     if ddp:

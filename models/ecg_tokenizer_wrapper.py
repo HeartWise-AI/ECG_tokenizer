@@ -785,16 +785,18 @@ class ECG_Tokenizer_Quantizer(nn.Module):
     def __init__(
         self, 
         num_quantizers: int, 
-        codebook_size: int
+        codebook_size: int,
+        latent_dim: int = 82,
     ):
         """
         Args:
             num_quantizers: Number of quantizers
             codebook_size: Size of the codebook
+            latent_dim: quantised vector width == the encoder's out_len (the TIME axis of the
+                (B, 128, out_len) latent; see TOKENIZER_TIME_AXIS.md). Default 82 preserves
+                every existing checkpoint.
         """
         super(ECG_Tokenizer_Quantizer, self).__init__()
-        # Adjust the latent dimension based on input timesteps.
-        latent_dim = 82
 
         self.quantizer: ModelT = ResidualVQ(
             dim=latent_dim,
@@ -833,20 +835,32 @@ class Conv_Decoder(nn.Module):
 
     Expected input shape: (batch_size, 128, length_after_encoder)
     """
-    def __init__(self):
+    def __init__(self, in_len: int = 82):
         super(Conv_Decoder, self).__init__()
-        # Determine final padding based on timesteps.
-        final_padding = 18
-
-        self.decoder_layers = nn.ModuleList([
-            nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=2),
-            nn.GELU(),
-            nn.Upsample(scale_factor=2, mode="nearest"),
-            nn.ConvTranspose1d(64, 32, kernel_size=4, stride=2, padding=8),
-            nn.GELU(),
-            nn.Upsample(scale_factor=2, mode="nearest"),
-            nn.ConvTranspose1d(32, 12, kernel_size=2, stride=2, padding=final_padding)
-        ])
+        # in_len == the encoder's out_len. 82 keeps the exact legacy stack (checkpoint-
+        # compatible); 164 drops the second Upsample (input is already 2x finer) and
+        # re-derives the final padding: 164 -> 326 -> 652 -> 1290 -> 2*1289 - 2*40 + 2 = 2500.
+        if in_len == 82:
+            self.decoder_layers = nn.ModuleList([
+                nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=2),
+                nn.GELU(),
+                nn.Upsample(scale_factor=2, mode="nearest"),
+                nn.ConvTranspose1d(64, 32, kernel_size=4, stride=2, padding=8),
+                nn.GELU(),
+                nn.Upsample(scale_factor=2, mode="nearest"),
+                nn.ConvTranspose1d(32, 12, kernel_size=2, stride=2, padding=18)
+            ])
+        elif in_len == 164:
+            self.decoder_layers = nn.ModuleList([
+                nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=2),
+                nn.GELU(),
+                nn.Upsample(scale_factor=2, mode="nearest"),
+                nn.ConvTranspose1d(64, 32, kernel_size=4, stride=2, padding=8),
+                nn.GELU(),
+                nn.ConvTranspose1d(32, 12, kernel_size=2, stride=2, padding=40)
+            ])
+        else:
+            raise ValueError(f"Conv_Decoder supports in_len 82 or 164, got {in_len}")
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
