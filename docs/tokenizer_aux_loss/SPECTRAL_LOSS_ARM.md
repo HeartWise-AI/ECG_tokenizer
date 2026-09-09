@@ -175,7 +175,7 @@ The decoder-tail-only control has the best probe (macro 0.88, +0.014). Neither i
 **Decision:** the objective hypothesis is confirmed on fidelity and the arm passes its
 guardrails except a 12 µV ST regression. Per the decision rule the call is made at Stage-3:
 - Stage-1 time-axis bridge on `x1_spec03_v2` launched 19:35 UTC (`spec03v2_cb8_fullETG_timeaxis.yaml`,
-  wandb `mu61kahl`, GPUs 0,1, recipe identical to `6aeuhpxo`), then MedGemma retrain + s3000 judge.
+  wandb `mu61kahl`, GPUs 0,1, recipe identical to `6aeuhpxo`; 7.2 s/step = same throughput as the champion, ≈6 h/epoch, ≈2.5 days for 10 epochs), then MedGemma retrain + s3000 judge.
 - λ sweep cell `x1_spec03_v2` → `x1_spec01_v2` (λ = 0.1, v2 tail) training on GPU 2 (wandb
   `x1_spec01_v2`) to test whether the ST / morphology-probe cost disappears at lower weight.
 - `x1_l1_v2` adapted (`checkpoints/x1_l1_v2_adapted/`) as the second Stage-1 candidate if the

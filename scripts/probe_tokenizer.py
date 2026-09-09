@@ -36,8 +36,12 @@ def _build_encoder(sd):
         spec = importlib.util.spec_from_file_location(
             "tta", "/volume/ECG_tokenizer/scripts/train_tokenizer_aux.py")
         m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-        print(f"  ScalableEncoder(width={w})")
-        return m.ScalableEncoder(width=w)
+        ol = int((sd.get("args") or {}).get("out_len", 82) or 82)
+        print(f"  ScalableEncoder(width={w}, out_len={ol})")
+        # out_len has NO parameters (it is only the adaptive-pool target), so an 82-built
+        # encoder would silently LOAD a 164 checkpoint and emit wrong-geometry latents.
+        # Always rebuild from the recorded arg.
+        return m.ScalableEncoder(width=w, out_len=ol)
     return ModelRegistry.get("Residual_Conv_Encoder")()
 
 
@@ -56,9 +60,11 @@ def load_models(ckpt, dev, nq=8, cb=512):
         sd = torch.load(ckpt, map_location="cpu", weights_only=False)
         enc = _build_encoder(sd)
         _nq = int((sd.get("args") or {}).get("num_quantizers", nq) or nq)
-        if _nq != nq:
-            q = ModelRegistry.get("ECG_Tokenizer_Quantizer")(num_quantizers=_nq, codebook_size=cb)
-            print(f"  quantizer rebuilt: num_quantizers={_nq}")
+        _ol = int((sd.get("args") or {}).get("out_len", 82) or 82)
+        if _nq != nq or _ol != 82:
+            q = ModelRegistry.get("ECG_Tokenizer_Quantizer")(num_quantizers=_nq, codebook_size=cb,
+                                                             latent_dim=_ol)
+            print(f"  quantizer rebuilt: num_quantizers={_nq}, latent_dim={_ol}")
         enc.load_state_dict(sd["encoder"]); q.load_state_dict(sd["quantizer"])
         print(f"  encoder params: {sum(p.numel() for p in enc.parameters()):,}")
         print(f"  loaded aux ckpt @ step {sd.get('step')}")
