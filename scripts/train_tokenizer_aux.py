@@ -26,6 +26,7 @@ from utils.registry import ModelRegistry
 from utils.constants import ECG_PATTERNS
 sys.path.insert(0, "/volume/ECG_tokenizer/scripts")
 from spectral_loss import multiscale_spectral_loss, band_energy_ratio
+from recon_plots import recon_figure, fixed_panel_ecgs
 
 PHYS = ["hr", "qrs_dur", "qtc", "pr", "qt"]
 ENDPOINTS = ["deepecho_Visually_Estimated_EF", "afib_label_5y", "echonext_shd_binary"]          # z-scored regression targets
@@ -191,6 +192,8 @@ def main():
     ap.add_argument("--dec_tail", choices=["legacy", "v2"], default="legacy",
                     help="Conv_Decoder tail: legacy (nearest-up + k2s2, ~32 Hz cap) | v2 (overlapping k4s2 + k7 refine)")
     ap.add_argument("--run_name", default=None, help="wandb run name (default tokenizer_aux_w<aux_weight>)")
+    ap.add_argument("--plot_every", type=int, default=2000,
+                    help="log an original-vs-recon waveform panel (fixed held-out ECGs) to wandb every N steps")
     a = ap.parse_args()
     spec_scales = tuple(int(v) for v in a.spec_scales.split(",") if v)
 
@@ -236,6 +239,30 @@ def main():
     opt = torch.optim.AdamW(mods.parameters(), lr=a.lr, weight_decay=1e-4)
     total = (a.max_steps or len(dl) * a.epochs)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=total, pct_start=0.1)
+
+    panel_x = None
+    if ref:
+        try:
+            import torch as _t
+            panel_x = _t.from_numpy(fixed_panel_ecgs(4, scale=a.scale if a.path_col == "npy_path" else 1.0))
+        except Exception as e:  # never let plotting break training
+            print(f"[plot] panel ECGs unavailable: {e}", flush=True)
+
+    def log_panel(step_tag):
+        if wb is None or panel_x is None:
+            return
+        try:
+            import matplotlib.pyplot as _plt
+            mods.eval()
+            with torch.no_grad():
+                xt = panel_x.to(dev); zq, _, _ = core["quant"](core["enc"](xt)); rr = core["dec"](zq)
+            mods.train()
+            fig = recon_figure(panel_x.numpy(), rr.float().cpu().numpy(),
+                               title=f"{a.run_name or a.out.split('/')[-1]} — step {step_tag}")
+            wb.log({"recon/panel": wb.Image(fig)}, step=step)
+            _plt.close(fig)
+        except Exception as e:
+            print(f"[plot] panel failed at step {step_tag}: {e}", flush=True)
 
     wb = None
     if a.wandb and ref:
@@ -295,6 +322,8 @@ def main():
                                "train/phys_loss": float(l_p), "train/active_codes": act,
                                "train/lr": sched.get_last_lr()[0],
                                **{f"train/band_ratio_{k}": v for k, v in bands.items()}}, step=step)
+            if ref and a.plot_every > 0 and step % a.plot_every == 0:
+                log_panel(step)
             if ref and step % 2000 == 0:
                 torch.save({"encoder": core["enc"].state_dict(), "quantizer": core["quant"].state_dict(),
                             "decoder": core["dec"].state_dict(), "heads": core["heads"].state_dict(),
@@ -304,6 +333,7 @@ def main():
         if a.max_steps and step >= a.max_steps: break
 
     if ref:
+        log_panel("final")
         torch.save({"encoder": core["enc"].state_dict(), "quantizer": core["quant"].state_dict(),
                     "decoder": core["dec"].state_dict(), "heads": core["heads"].state_dict(),
                     "step": step, "args": vars(a), "phys_stats": ds.phys_stats},
