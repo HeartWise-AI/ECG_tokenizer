@@ -65,3 +65,32 @@ Priority order is now empirical, not argued:
 
 Gate every arm with a short Stage-3 + judged subset, never a Stage-1 metric alone (the depth-2
 lesson: Stage-1 ETG next-acc won 10/10 epochs and lost the judge).
+
+---
+
+## Addendum (Sep 9) — resolution arms: DOUBLE NULL, hypothesis revised
+
+Two retrains later, priority #1 above is falsified as stated:
+
+| dec(z8) | 82 baseline | pool-only 164 | native 164 (stride fix) |
+|---|---|---|---|
+| rel RMSE | **0.682** | 0.738 | 0.801 |
+| R-amp rel err | **0.573** | 0.683 | 0.747 |
+| 15–40 Hz | **0.800** | 0.835 | 0.867 |
+| 40–125 Hz | 1.552 | 1.063 | **1.035** |
+| ST abs err | 0.047 | **0.030** | 0.033 |
+
+- The **pool-only** 164 arm was null by construction (the body natively emits ~79 positions;
+  pooling to 164 interpolates). Kept as a control: grid density alone improves ST error ~35%
+  and removes the >40 Hz hallucination, nothing else.
+- The **native** 164 arm (last block stride 1 → 157 real positions) is *worse still* on every
+  headline metric, including unquantized dec(h) (0.718 → 0.870).
+- **Revised reading:** at fixed encoder capacity (6M) and fixed bitrate (72 bits/token),
+  temporal resolution is not free — capacity and bits per position thin out. The fine-grain
+  deficit is a **capacity/bitrate problem**. Resolution may still pay, but only alongside a
+  wider encoder and/or proportional bitrate; alone it subtracts.
+- Priority order is now: **encoder capacity first** (width 64→128 at out_len 82,
+  single-variable), then capacity×resolution×bitrate jointly if capacity moves the needle.
+
+Runs: pool-only `swdi3mrg` (archived `checkpoints/NULL_poolonly_x1_res164`), native `7ztxt6ev`
+(`checkpoints/x1_res164n`). Both 3 epochs, exact x1_split recipe otherwise.
