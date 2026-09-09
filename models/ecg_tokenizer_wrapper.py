@@ -835,12 +835,30 @@ class Conv_Decoder(nn.Module):
 
     Expected input shape: (batch_size, 128, length_after_encoder)
     """
-    def __init__(self, in_len: int = 82):
+    def __init__(self, in_len: int = 82, tail: str = "legacy"):
         super(Conv_Decoder, self).__init__()
         # in_len == the encoder's out_len. 82 keeps the exact legacy stack (checkpoint-
         # compatible); 164 drops the second Upsample (input is already 2x finer) and
         # re-derives the final padding: 164 -> 326 -> 652 -> 1290 -> 2*1289 - 2*40 + 2 = 2500.
-        if in_len == 82:
+        #
+        # tail="v2" (Sep 2026, objective arm): the legacy 82-stack ends with
+        # Upsample(nearest,2) -> ConvTranspose1d(k=2, s=2), a NON-overlapping transposed conv on a
+        # duplicated input, so every 4-sample block is [W0y, W1y, W0y, W1y]: only 1,268 free values
+        # per 2,500 samples, a ~32 Hz passband and zero-order-hold images at 63.4±f Hz. Verified
+        # on the production checkpoint (max|r[4k+2]-r[4k+4]| = 0). No loss can render 15-40 Hz
+        # detail through that tail. v2 keeps 82 -> 2500 with five OVERLAPPING k=4/s=2 stages and a
+        # k=7 refinement conv: 82 -> 162 -> 324 -> 634 -> 1268 -> 2500.
+        self.tail = tail
+        if in_len == 82 and tail == "v2":
+            self.decoder_layers = nn.ModuleList([
+                nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=2), nn.GELU(),   # 162
+                nn.ConvTranspose1d(64, 64, kernel_size=4, stride=2, padding=1), nn.GELU(),    # 324
+                nn.ConvTranspose1d(64, 32, kernel_size=4, stride=2, padding=8), nn.GELU(),    # 634
+                nn.ConvTranspose1d(32, 32, kernel_size=4, stride=2, padding=1), nn.GELU(),    # 1268
+                nn.ConvTranspose1d(32, 32, kernel_size=4, stride=2, padding=19), nn.GELU(),   # 2500
+                nn.Conv1d(32, 12, kernel_size=7, padding=3),
+            ])
+        elif in_len == 82:
             self.decoder_layers = nn.ModuleList([
                 nn.ConvTranspose1d(128, 64, kernel_size=4, stride=2, padding=2),
                 nn.GELU(),

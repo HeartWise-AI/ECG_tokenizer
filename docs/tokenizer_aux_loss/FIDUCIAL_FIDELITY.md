@@ -130,3 +130,30 @@ STFT/spectral losses and adversarial terms (SoundStream, EnCodec). Step-0's prio
 
 Remember throughout: reconstruction fidelity is an intermediate proxy. Whatever wins here still
 gates through a short Stage-3 + judged subset (the depth-2 lesson) before any claim.
+
+---
+
+## Addendum 3 (Sep 9) — corrections from the adversarial review, and the objective arm
+
+Seven statements above are corrected by measurements on the production checkpoint (full
+record: `SPECTRAL_LOSS_ARM.md` §1, `evidence_spectral_vs_axis/04_adversarial_review_fable.md`):
+
+1. The loss is **L1/MAE**, not "plain MSE".
+2. The 40–125 Hz "> 1.0 hallucinated energy" is the **legacy decoder tail**: `Upsample(nearest,2)`
+   → `ConvTranspose1d(k=2,s=2)` duplicates sample pairs (verified `max|r[4k+2]−r[4k+4]| = 0`),
+   giving a ~32 Hz passband and images at 63.4 ± f Hz. Projecting the *original* signal onto that
+   structure reproduces 40–125 Hz = 1.40 with no encoder. Withdrawn as a target; the band holds
+   2.2 % of ECG power and is mostly noise floor + 60 Hz hum.
+3. "Half the R-wave voltage does not survive the encoder" → **≈ half is rendering (shrinkage) bias**
+   (signed −0.55); a ridge readout of the frozen codes recovers \|R\| at 0.31 vs 0.40 for a constant
+   and 0.17 for the architectural floor.
+4. Addendum 1's "grid density alone removes the > 40 Hz hallucination" → both res-164 arms used
+   `Conv_Decoder(164)`, which has no final nearest-upsample; that drop is a **decoder-tail** effect.
+5. Addendum 2's "decoder capacity ×50 — null" is **void** (MSE, 3,750 steps, 9,000 PSA ECGs into an
+   mV-trained encoder; ended worse than the 42k decoder on broadband RMSE).
+6. Bit-rate **is** eliminated, by `x2_depth16` (2× bits, same L1): worse on every column incl.
+   `dec(h)` (R-amp 0.649 vs 0.583). Codebook usage is 97.9 % bit-rate-efficient.
+7. The elimination arms ran `endp_weight 0.0`; production x1_split ran 1.0. Not "exact recipe".
+
+Net: the objective remains the surviving lever, but only **together with a decoder tail that can
+render it**. The arm (3 runs, 2×2 with the x1_split baseline) is described in `SPECTRAL_LOSS_ARM.md`.

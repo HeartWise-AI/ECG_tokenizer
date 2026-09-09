@@ -24,6 +24,8 @@ from torch.utils.data import Dataset, DataLoader, DistributedSampler
 import models  # noqa: F401  — import populates the ModelRegistry
 from utils.registry import ModelRegistry
 from utils.constants import ECG_PATTERNS
+sys.path.insert(0, "/volume/ECG_tokenizer/scripts")
+from spectral_loss import multiscale_spectral_loss, band_energy_ratio
 
 PHYS = ["hr", "qrs_dur", "qtc", "pr", "qt"]
 ENDPOINTS = ["deepecho_Visually_Estimated_EF", "afib_label_5y", "echonext_shd_binary"]          # z-scored regression targets
@@ -176,7 +178,21 @@ def main():
     ap.add_argument("--out_len", type=int, default=82,
                     help="encoder temporal resolution (latent steps for 10 s). 82=legacy ~122 ms/step; 164=~61 ms/step. Requires --enc_width>0; quantizer+decoder geometry follow.")
     ap.add_argument("--labels_from", default=None, help="parquet supplying the 77 labels if the manifest lacks them)")
+    # Objective arm (Step-0 addendum 2): multi-scale STFT loss on the reconstruction, added to L1.
+    ap.add_argument("--spec_weight", type=float, default=0.0,
+                    help="weight on the multi-scale spectral loss (0 = legacy L1-only recipe)")
+    ap.add_argument("--spec_scales", default="32,64,128,256,512,1024",
+                    help="STFT n_fft sizes in samples @250 Hz (128 ms .. 4.1 s)")
+    ap.add_argument("--spec_log_weight", type=float, default=1.0, help="weight of the log-magnitude term")
+    ap.add_argument("--spec_lin_weight", type=float, default=1.0, help="weight of the relative linear-magnitude term")
+    ap.add_argument("--spec_phase_weight", type=float, default=0.2, help="weight of the sin/cos phase term")
+    ap.add_argument("--spec_eps", type=float, default=1e-3, help="log-magnitude floor in mV-STFT units")
+    ap.add_argument("--spec_hf_weight", type=float, default=0.25, help="loss weight on 40-125 Hz bins (noise/hum band)")
+    ap.add_argument("--dec_tail", choices=["legacy", "v2"], default="legacy",
+                    help="Conv_Decoder tail: legacy (nearest-up + k2s2, ~32 Hz cap) | v2 (overlapping k4s2 + k7 refine)")
+    ap.add_argument("--run_name", default=None, help="wandb run name (default tokenizer_aux_w<aux_weight>)")
     a = ap.parse_args()
+    spec_scales = tuple(int(v) for v in a.spec_scales.split(",") if v)
 
     rank = int(os.environ.get("RANK", 0)); local = int(os.environ.get("LOCAL_RANK", 0))
     world = int(os.environ.get("WORLD_SIZE", 1))
@@ -208,7 +224,9 @@ def main():
     quant = ModelRegistry.get("ECG_Tokenizer_Quantizer")(
         num_quantizers=a.num_quantizers, codebook_size=a.codebook_size,
         latent_dim=a.out_len).to(dev)
-    dec = ModelRegistry.get("Conv_Decoder")(in_len=a.out_len).to(dev)
+    dec = ModelRegistry.get("Conv_Decoder")(in_len=a.out_len, tail=a.dec_tail).to(dev)
+    if ref:
+        print(f"[model] decoder tail={a.dec_tail} params: {sum(p.numel() for p in dec.parameters()):,}", flush=True)
     heads = AuxHeads().to(dev)
     mods = nn.ModuleDict({"enc": enc, "quant": quant, "dec": dec, "heads": heads})
     if ddp:
@@ -223,7 +241,7 @@ def main():
     if a.wandb and ref:
         import wandb as _w
         wb = _w; _w.init(project="ECG_Tokenizer_Reconstruction", entity="mhi_ai",
-                         name=f"tokenizer_aux_w{a.aux_weight}", config=vars(a))
+                         name=a.run_name or f"tokenizer_aux_w{a.aux_weight}", config=vars(a))
 
     step = 0; t0 = time.time()
     for ep in range(a.epochs):
@@ -243,13 +261,17 @@ def main():
                 head_in = q
             recon = core["dec"](q)
             rec = (recon - sig).abs().mean()
+            spec = (multiscale_spectral_loss(recon, sig, scales=spec_scales, log_weight=a.spec_log_weight,
+                                             lin_weight=a.spec_lin_weight, phase_weight=a.spec_phase_weight,
+                                             eps=a.spec_eps, hf_weight=a.spec_hf_weight)
+                    if a.spec_weight > 0 else 0.0 * recon.sum())
             cmt = commit.mean()
             dlog, plog, elog = core["heads"](head_in)
             l_d = masked_bce(dlog, lab)
             l_p = masked_huber(plog, phy)
             l_e = masked_bce(elog, b["endp"].to(dev, non_blocking=True)) if a.endp_weight > 0 else 0.0 * elog.sum()
-            loss = rec + 1.0 * cmt + a.aux_weight * (a.diag_weight * l_d + a.phys_weight * l_p
-                                                     + a.endp_weight * l_e)
+            loss = rec + a.spec_weight * spec + 1.0 * cmt + a.aux_weight * (a.diag_weight * l_d + a.phys_weight * l_p
+                                                                            + a.endp_weight * l_e)
 
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -260,14 +282,19 @@ def main():
 
             if ref and step % 100 == 0:
                 act = idx.unique().numel() / a.codebook_size * 100
+                bands = band_energy_ratio(recon.detach(), sig)
                 msg = (f"[ep{ep} step {step}/{total}] loss {loss.item():.4f} rec {rec.item():.4f} "
-                       f"cmt {cmt.item():.4f} diag {float(l_d):.4f} phys {float(l_p):.4f} endp {float(l_e):.4f} "
-                       f"active_codes {act:.1f}% {(time.time()-t0)/60:.1f}min")
+                       f"spec {float(spec):.4f} cmt {cmt.item():.4f} diag {float(l_d):.4f} phys {float(l_p):.4f} "
+                       f"endp {float(l_e):.4f} active_codes {act:.1f}% "
+                       f"band_ratio " + "/".join(f"{v:.2f}" for v in bands.values()) +
+                       f" {(time.time()-t0)/60:.1f}min")
                 print(msg, flush=True)
                 if wb: wb.log({"train/loss": loss.item(), "train/rec_loss": rec.item(),
+                               "train/spec_loss": float(spec),
                                "train/cmt_loss": cmt.item(), "train/diag_loss": float(l_d),
                                "train/phys_loss": float(l_p), "train/active_codes": act,
-                               "train/lr": sched.get_last_lr()[0]}, step=step)
+                               "train/lr": sched.get_last_lr()[0],
+                               **{f"train/band_ratio_{k}": v for k, v in bands.items()}}, step=step)
             if ref and step % 2000 == 0:
                 torch.save({"encoder": core["enc"].state_dict(), "quantizer": core["quant"].state_dict(),
                             "decoder": core["dec"].state_dict(), "heads": core["heads"].state_dict(),

@@ -1,0 +1,116 @@
+# Objective arm — multi-scale spectral loss (Sep 9 2026)
+
+**Decision:** after a four-agent evidence review (two Opus literature reviews at maximum depth,
+one Fable internal audit, one Fable adversarial review — full reports in
+`evidence_spectral_vs_axis/`), the next tokenizer experiment is the **multi-scale spectral
+reconstruction loss**, run as a single-variable change on the `x1_split` recipe. The
+**time-major tokenizer** is *not* run now: the token axis cannot affect the unquantized path
+(`dec(h)` already carries the full deficit), the bridge already harvests the axis gain
+(R1: +0.011 Stage-1, `R1_RESULT.md`), and a time-major retrain is a three-variable confound
+(axis + 36 % bit-rate cut + 128→82 tokens) that invalidates every downstream comparison until
+Stage-1 + Stage-3 + judge are redone. It stays a bake-off arm with restored bits and residual
+structure (the time-slice gate passed at 98 % retention only with a 2-level residual).
+
+## 1. What the review changed (verified on the production checkpoint, not argued)
+
+| # | Finding | Consequence |
+|---|---|---|
+| 1 | **The legacy `Conv_Decoder(82)` tail cannot render > ~32 Hz.** `Upsample(nearest,2)` → `ConvTranspose1d(k=2,s=2)` duplicates sample pairs: `max|r[4k+2]−r[4k+4]| = 0` on the real checkpoint, 1,268 free values per 2,500 samples, zero-order-hold images at 63.4 ± f Hz. Projecting the **original** signal onto that structure alone gives 15–40 Hz rel err 0.36, R-amp 0.17, and 40–125 Hz **1.40** — the "> 1.0 hallucination" reproduced with no encoder at all. | A spectral loss against that tail is null by construction (confirmed: decoder-only spectral refit on frozen codes, R-amp 0.58 vs 0.55 for the L1 refit, 40–125 Hz energy ratio rose to 3.0). New `Conv_Decoder(tail="v2")`: five overlapping k=4/s=2 stages + k=7 refine, 82 → 2500, 68k params, no pair identity. Both res-164 arms used a different tail (`Conv_Decoder(164)` has no final nearest-up), so their 40–125 Hz drop was a tail effect, not "grid density". |
+| 2 | **40–125 Hz is not a target.** It holds 2.2 % of ECG power (0.8–5.8 % across sources, §4); 85–125 Hz is a flat noise floor; the single worst error bin is 60.0 Hz mains. Low-passing the recon at 40 Hz *improves* global rel RMSE (0.670 → 0.660). | Loss weights 40–125 Hz bins × 0.25; the band is reported as a diagnostic only. |
+| 3 | **R-amp is ≈ half shrinkage bias.** Signed bias −0.55 (the L1 conditional median of a peak whose location is uncertain by ±24 ms is a broad, low peak); ridge readout from the frozen codes recovers per-beat \|R\| at 0.31 (constant 0.40, architectural floor 0.17). | Probe now reports windowed (±20 ms) R-amp, signed bias, peak offset and per-band recon/orig energy ratios. Pre-registered ceiling for a decoder-side fix ≈ 0.30; anything below that means the *encoder* stored more under the new objective. |
+| 4 | **The trainer loss is L1/MAE, not MSE** (`(recon − sig).abs().mean()`). | Doc correction only; L1 shrinks uncertain peaks *more* than MSE. |
+| 5 | **Bit-rate is now eliminated.** `x2_depth16` (2× bits, same L1 recipe) is *worse* on every fidelity column incl. unquantized `dec(h)` (R-amp 0.649 vs 0.583). Codebook health is fine: all 512 codes used in all 8 codebooks, 70.5 / 72 bits = 97.9 % bit-rate efficiency. | The objective is the surviving lever *with* the decoder tail — the strongest pro-objective evidence in the repo. |
+| 6 | **The three elimination arms ran `endp_weight 0.0`**, production ran 1.0 (`FIDUCIAL_FIDELITY.md` says "exact recipe"). | This arm matches production exactly (`--endp_weight 1.0 --sem_codebooks 2 --enc_width 64`). |
+| 7 | **Big-decoder "×50 null" is void**: MSE, 3,750 steps on 9,000 PSA ECGs into an mV-trained encoder, ended *worse* than the 42k decoder on broadband RMSE. | Withdrawn from the elimination table. |
+
+## 2. Literature verdicts (strength) that fixed the recipe
+
+- Multi-scale beats single-scale / none — **strong** (Parallel WaveGAN Tab 2: MOS 1.36 → 4.06; DAC Tab 2: SI-SDR 7.68 → 9.12; LifWavNet ECG Tab VI: **single-window STFT is worse than no spectral loss** on HR/HRV, multi-res halves both errors).
+- Log-magnitude as the sole spectral term — **contraindicated** (Braun & Tashev Tab 2: worst of ~20 losses; log compression de-emphasises the high-energy bins where R-peaks live). Keep Yamamoto's *relative linear* term `L_sc` alongside the log term.
+- Magnitude-only objectives destroy waveform fidelity — **strong** (Wang 2021: SI-SDR −9.09 dB while achieving the best magnitude spectrum). Keep the waveform L1 at full weight; add a sin/cos phase term (NeuroRVQ: circular phase −80 % ECG val MSE vs −41 % for log-amp; BioCodec [1.0, 0.2, 0.2]).
+- No GAN — every biosignal precedent (BioCodec, NeuroRVQ, LifWavNet, DAC-on-EEG) is GAN-free; adversarial ECG decoders hallucinate plausible morphology.
+- Linear frequency, not mel (MIDT-ECG's mel warping deliberately favours the low band).
+- Reconstruction ≠ downstream — **the transfer risk is real** (MagiCodec, X-Codec: best reconstruction, worst downstream). Gate on code-probe AUROC and Stage-3 + judge, never on the band metric, which improves almost by construction.
+
+## 3. Loss and arms
+
+`scripts/spectral_loss.py::multiscale_spectral_loss` — per scale n ∈ {32, 64, 128, 256, 512, 1024}
+samples @ 250 Hz (128 ms … 4.1 s; hop n/4, Hann, per lead):
+
+```
+L_sc  = ‖w·(|X|−|X̂|)‖_F / ‖w·|X|‖_F               relative linear magnitude
+L_mag = mean w·|log(|X|+ε) − log(|X̂|+ε)| / mean w    log magnitude, ε = 1e-3 mV-STFT units
+L_ph  = mean p·(|cos φ−cos φ̂| + |sin φ−sin φ̂|)        p = w·|X| / mean|X|  (magnitude-weighted phase)
+L_spec = mean_n [ L_sc + L_mag + 0.2·L_ph ],   w = 1 (f < 40 Hz), 0.25 (40–125 Hz)
+L_total = L1_waveform + λ_spec·L_spec + commit + 0.3·(diag + phys + endp)      λ_spec = 0.3
+```
+
+Calibration on real ECGs (n=256, mV, production checkpoint): L1 = 0.060; the recon carries only
+**19 %** of the original 15–40 Hz energy, 48 % of 4–15 Hz, 64 % of 0.5–4 Hz — the under-powered
+signature of an L1 minimiser, exactly FAME's Parseval argument (`‖x−x̂‖² ∝ Σ_f |X_f|²·|r_f|²`).
+
+**2×2 completion vs the x1_split baseline (L1 + legacy tail), launched Sep 9 12:35 UTC:**
+
+| arm | loss | decoder tail | GPU | wandb | out |
+|---|---|---|---|---|---|
+| `x1_spec03_v2` | L1 + 0.3·spec | v2 | 0 | `wsf9b4u2` | `checkpoints/x1_spec03_v2` |
+| `x1_l1_v2` | L1 | v2 | 1 | `q4xxhnkr` | `checkpoints/x1_l1_v2` |
+| `x1_spec03_legacy` | L1 + 0.3·spec | legacy | 2 | `so6dzlyn` | `checkpoints/x1_spec03_legacy` |
+
+Recipe otherwise identical to production x1_split (mV manifest, `--endp_weight 1.0
+--sem_codebooks 2 --enc_width 64 --aux_weight 0.3`, 3 epochs, OneCycle 3e-4). One rank at
+batch 64 instead of two ranks at batch 32: identical effective batch (64), identical 31,392
+steps and schedule; only BatchNorm statistics differ (64 vs 32 per rank). ~7 h each.
+Eval chain armed: `scripts/run_spectral_arm_eval.sh` (waits on the artifact, hazard R11).
+
+**Pre-registered read-out** (n = 1,000; psa rows = comparator of `FIDUCIAL_FIDELITY.md`,
+manifest rows = trainer representation):
+- Primary: windowed R-amp (baseline 0.49 manifest), signed bias (−0.47), 15–40 Hz rel err (0.81)
+  and 15–40 Hz energy ratio (0.19), on **both** `dec(h)` and `dec(z8)`.
+- Guardrails: 0.5–15 Hz rel err and ST abs err must not regress; 77-label probe macro AUROC
+  (0.865) and per-label T-inversion / ST-depression / LAE rows; endpoint AUROCs LVEF≤40 0.85,
+  AFib 0.78, SHD 0.69, ACS 0.83 (2 dp, 95 % CI).
+- Attribution: decoder effect = `x1_l1_v2` − x1_split; loss effect = `x1_spec03_v2` − `x1_l1_v2`;
+  interaction from `x1_spec03_legacy`. If the loss arm clears ≈ 0.30 windowed R-amp, the
+  encoder stored more fine grain under the new objective; if it plateaus there, only shrinkage
+  was removed and the deficit is upstream.
+- **No claim before a short Stage-3 + judged subset** (the depth-2 lesson).
+
+## 4. Generalisation check — CLSA, MHI, PTB-XL, Harvard-Emory (Sep 9)
+
+n = 300 ECGs per source, 2500 × 12 @ 250 Hz, all brought to **mV**, scored through the
+production tokenizer with the corrected probe (`analysis/tokenizer_axis_probe/generalization_check_x1split.json`):
+
+| source (scale) | median R\|II\| mV | power 15–40 / 40–125 / 60 Hz | STFT p5 (n=32) | x1_split R-amp / windowed / bias | 15–40 rel err / energy ratio |
+|---|---|---|---|---|---|
+| MHI manifest (×0.00488) | 0.59 | 10.6 % / 2.2 % / 0.1 % | 0.002 | 0.57 / 0.49 / −0.47 | 0.82 / 0.19 |
+| CLSA scaled (×1.0, documented mV) | 0.65 | 15.5 % / 1.6 % / 0.2 % | 0.007 | 0.59 / 0.53 / −0.52 | 0.78 / 0.24 |
+| CLSA B1 raw (×0.00488, MUSE units) | 0.62 | 14.5 % / 1.3 % / 0.1 % | 0.008 | 0.59 / 0.52 / −0.51 | 0.77 / 0.25 |
+| PTB-XL `X_PTB_cleaned` (×0.00488) | 0.66 | 14.4 % / 0.8 % / 0.0 % | 0.002 | 0.57 / 0.50 / −0.47 | 0.79 / 0.21 |
+| Harvard MGH I0001 (×1.0, documented mV) | 0.69 | 11.2 % / 5.8 % / 0.2 % | 0.000 | 0.68 / 0.62 / −0.60 | 0.82 / 0.19 |
+| Emory I0006 (×1.0, documented mV) | 0.69 | 12.1 % / 1.2 % / 0.1 % | 0.003 | 0.63 / 0.58 / −0.55 | 0.81 / 0.20 |
+
+What this establishes:
+- **One mV convention covers all five sources.** Median lead-II R amplitude 0.59–0.69 mV
+  everywhere; CLSA's pre-scaled array and CLSA raw × 0.00488 agree (0.65 vs 0.62), which
+  independently confirms the MUSE 4.88 µV/unit factor. `X_PTB_cleaned.npy` is in MUSE-like units
+  (median R 136 units), not PTB-XL's native µV — apply 0.00488; provenance of that file is not
+  documented, so re-derive from the WFDB source before any publication-grade PTB-XL number.
+- **The spectral recipe's constants transfer.** 15–40 Hz carries 11–16 % of power on every
+  source, 40–125 Hz ≤ 2.2 % (MGH 5.8 %, see below), 60 Hz hum ≤ 0.2 %; the STFT noise floor
+  (5th percentile |X| at n=32) is 0.002–0.008, so ε = 1e-3 sits at or below it on all sources.
+- **The deficit the arm targets is present on every source, out-of-distribution included.**
+  R-amp bias −0.47 … −0.60, 15–40 Hz energy ratio 0.19–0.25. Harvard-Emory (never in the
+  tokenizer's training set: MHI/MIMIC/CODE-15) is the worst — the expected direction, and the
+  right external test for the retrained arms.
+- ⚠ **Harvard MGH I0001 has zero-filled leads**: 24 % of ECGs have ≥ 1 lead that is > 50 %
+  exact zeros (mean 2.65 flat leads per such ECG; mean zero fraction 17 %). Emory is clean
+  (0 %). Any MGH training or evaluation must mask flat leads; the spectral loss on a zero lead
+  is a log(ε)-vs-log(ε) match and is harmless, but band metrics on MGH are biased by it.
+
+## 5. Corrections to `FIDUCIAL_FIDELITY.md` (recorded there as Addendum 3)
+
+"plain MSE" → L1; 40–125 Hz "hallucination" → decoder imaging + hum, withdrawn as a target;
+"half the R-wave voltage does not survive the encoder" → half is rendering bias; the res-164
+40–125 Hz drop was a decoder-tail change; the ×50-decoder null is void; depth-16 is the actual
+bit-rate elimination; the elimination arms were not the exact production recipe (`endp_weight`).

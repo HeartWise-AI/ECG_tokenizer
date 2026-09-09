@@ -67,6 +67,11 @@ def metrics(orig, rec):
     r_amp_err, qrs_e, rest_e, st_e, n_used = [], [], [], [], 0
     w = int(0.060 * FS)                      # +/-60 ms QRS window
     st_a, st_b = int(0.100 * FS), int(0.140 * FS)
+    # Sep 9 2026 (adversarial review): the single-sample R-amp metric conflates shrinkage bias,
+    # timing offset and missing amplitude. Add a timing-tolerant (+/-20 ms window) amplitude
+    # error, the SIGNED bias, the peak offset, and per-band recon/orig energy ratios.
+    r_amp_win_err, r_amp_bias, pk_offset = [], [], []
+    tol = int(0.020 * FS)
     for b in range(orig.shape[0]):
         sig = orig[b, 1]
         prom = max(1e-6, 2.5 * np.std(sig))
@@ -77,6 +82,16 @@ def metrics(orig, rec):
         n_used += 1
         r_amp_err.append(np.mean(np.abs(rec[b, 1][pk] - sig[pk])) /
                          (np.mean(np.abs(sig[pk])) + 1e-9))
+        rr = rec[b, 1]
+        win_vals, offs = [], []
+        for p in pk:
+            seg = rr[p - tol:p + tol + 1]
+            j = int(np.argmax(np.abs(seg)))
+            win_vals.append(seg[j] * np.sign(sig[p]) if sig[p] != 0 else seg[j]); offs.append(abs(j - tol))
+        win_vals = np.array(win_vals); tru = np.abs(sig[pk])
+        r_amp_win_err.append(np.mean(np.abs(np.abs(win_vals) - tru)) / (tru.mean() + 1e-9))
+        r_amp_bias.append((np.abs(win_vals) - tru).mean() / (tru.mean() + 1e-9))
+        pk_offset.append(np.mean(offs) / FS * 1000.0)
         m = np.zeros(len(sig), bool)
         for p in pk:
             m[p - w:p + w] = True
@@ -87,6 +102,14 @@ def metrics(orig, rec):
                      - rec[b, :, p + st_a:p + st_b].mean(-1)).mean() for p in pk]
         st_e.append(np.mean(st))
     out["r_amp_relerr"] = float(np.mean(r_amp_err))
+    out["r_amp_win_relerr"] = float(np.mean(r_amp_win_err)) if r_amp_win_err else float("nan")
+    out["r_amp_signed_bias"] = float(np.mean(r_amp_bias)) if r_amp_bias else float("nan")
+    out["r_peak_offset_ms"] = float(np.mean(pk_offset)) if pk_offset else float("nan")
+    Fo = np.abs(np.fft.rfft(orig, axis=-1)) ** 2; Fr = np.abs(np.fft.rfft(rec, axis=-1)) ** 2
+    fq = np.fft.rfftfreq(orig.shape[-1], d=1.0 / FS)
+    for lo, hi in BANDS:
+        mm = (fq >= lo) & (fq < hi)
+        out[f"band_{lo:g}_{hi:g}_energy_ratio"] = float(Fr[..., mm].sum() / (Fo[..., mm].sum() + 1e-12))
     out["qrs_rmse"] = float(np.mean(qrs_e))
     out["rest_rmse"] = float(np.mean(rest_e))
     out["st_abs_err"] = float(np.mean(st_e))
@@ -113,7 +136,8 @@ def main():
     enc, q = probe_tokenizer.load_models(a.ckpt, dev)
     sd = torch.load(a.ckpt, map_location="cpu", weights_only=False)
     dec = ModelRegistry.get("Conv_Decoder")(
-        in_len=int((sd.get("args") or {}).get("out_len", 82) or 82))
+        in_len=int((sd.get("args") or {}).get("out_len", 82) or 82),
+        tail=str((sd.get("args") or {}).get("dec_tail", "legacy") or "legacy"))
     dec.load_state_dict(sd["decoder"]); dec = dec.to(dev).eval()
     rvq = getattr(q, "quantizer", q)
 
@@ -180,7 +204,8 @@ def main():
         res["arms"][k] = metrics(np.concatenate(origs[k]), np.concatenate(sums[k]))
     print(f"\n[fid] done in {(time.time()-t0)/60:.1f} min")
     hdr = ["rel_rmse", "pearson_r"] + [f"band_{lo:g}_{hi:g}_rel_rmse" for lo, hi in BANDS] + \
-          ["r_amp_relerr", "qrs_rmse", "rest_rmse", "st_abs_err"]
+          ["r_amp_relerr", "r_amp_win_relerr", "r_amp_signed_bias", "r_peak_offset_ms",
+           "qrs_rmse", "rest_rmse", "st_abs_err", "band_15_40_energy_ratio", "band_40_125_energy_ratio"]
     print(f"{'arm':8s}" + "".join(f"{h[:14]:>15s}" for h in hdr))
     for k in arms:
         print(f"{k:8s}" + "".join(f"{res['arms'][k][h]:15.4f}" for h in hdr))
