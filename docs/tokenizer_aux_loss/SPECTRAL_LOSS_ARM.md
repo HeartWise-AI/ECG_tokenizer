@@ -49,7 +49,7 @@ Calibration on real ECGs (n=256, mV, production checkpoint): L1 = 0.060; the rec
 **19 %** of the original 15–40 Hz energy, 48 % of 4–15 Hz, 64 % of 0.5–4 Hz — the under-powered
 signature of an L1 minimiser, exactly FAME's Parseval argument (`‖x−x̂‖² ∝ Σ_f |X_f|²·|r_f|²`).
 
-**2×2 completion vs the x1_split baseline (L1 + legacy tail), launched Sep 9 12:35 UTC:**
+**2×2 completion vs the x1_split baseline (L1 + legacy tail), launched Sep 9 ≈12:10 UTC:**
 
 | arm | loss | decoder tail | GPU | wandb | out |
 |---|---|---|---|---|---|
