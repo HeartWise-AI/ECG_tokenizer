@@ -102,19 +102,37 @@ def main():
     ap.add_argument("--device", type=int, default=0)
     ap.add_argument("--out", default="/volume/ECG_tokenizer/analysis/tokenizer_axis_probe/"
                                      "fiducial_fidelity.json")
+    ap.add_argument("--representation", choices=["psa", "mv", "manifest"], default="psa",
+                    help="mv = waveform_path_original downsampled to 2500 and scaled by 0.00488 "
+                         "— the representation x1_split was TRAINED on. psa kept for the legacy "
+                         "runs; feeding psa to an mV-trained encoder is a ~2x amplitude "
+                         "mismatch and inflates every amplitude metric.")
     a = ap.parse_args()
     dev = torch.device("cuda", a.device) if a.device >= 0 else torch.device("cpu")
 
     enc, q = probe_tokenizer.load_models(a.ckpt, dev)
-    dec = ModelRegistry.get("Conv_Decoder")()
     sd = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+    dec = ModelRegistry.get("Conv_Decoder")(
+        in_len=int((sd.get("args") or {}).get("out_len", 82) or 82))
     dec.load_state_dict(sd["decoder"]); dec = dec.to(dev).eval()
     rvq = getattr(q, "quantizer", q)
 
     import pandas as pd
-    qa = pd.read_parquet(pav.QA_TEST, columns=["waveform_name", "waveform_path_psa"]) \
-        .drop_duplicates("waveform_name").head(a.n).reset_index(drop=True)
-    paths = qa["waveform_path_psa"].tolist()
+    if a.representation == "manifest":
+        # EXACTLY the trainer's input path: same manifest, same column, same MHI scale.
+        # Tail rows = held out relative to the head-biased training shuffle exposure; this is
+        # the only representation-faithful fidelity eval (QA_TEST psa is a different transform;
+        # QA_TEST original needs per-source scales we cannot apply blanket).
+        man = pd.read_parquet("/volume/ECG_tokenizer/output/mhi_mv_manifest.parquet",
+                              columns=["npy_path"])
+        paths = man["npy_path"].tail(a.n).tolist()
+        scale = 0.00488
+    else:
+        path_col = "waveform_path_psa" if a.representation == "psa" else "waveform_path_original"
+        qa = pd.read_parquet(pav.QA_TEST, columns=["waveform_name", path_col]) \
+            .drop_duplicates("waveform_name").head(a.n).reset_index(drop=True)
+        paths = qa[path_col].tolist()
+        scale = 1.0 if a.representation == "psa" else 0.00488
     print(f"[fid] {len(paths)} ECGs, ckpt={a.ckpt}", flush=True)
 
     arms = ["dec_h", "dec_z1", "dec_z2", "dec_z4", "dec_z8"]
@@ -135,7 +153,7 @@ def main():
             if s.shape[0] < 2500:
                 s = np.pad(s, ((0, 2500 - s.shape[0]), (0, 0)))
             sigs.append(np.transpose(s[:2500], (1, 0)))
-        x = torch.from_numpy(np.stack(sigs).astype(np.float32)).to(dev)
+        x = torch.from_numpy(np.stack(sigs).astype(np.float32) * scale).to(dev)
         with torch.no_grad():
             h = enc(x)                                     # (B, 128, 82)
             _, ids, _ = q(h)

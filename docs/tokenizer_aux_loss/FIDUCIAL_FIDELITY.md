@@ -94,3 +94,39 @@ Two retrains later, priority #1 above is falsified as stated:
 
 Runs: pool-only `swdi3mrg` (archived `checkpoints/NULL_poolonly_x1_res164`), native `7ztxt6ev`
 (`checkpoints/x1_res164n`). Both 3 epochs, exact x1_split recipe otherwise.
+
+---
+
+## Addendum 2 (Sep 9) — capacity and decoder also null; representation verified; the objective is what remains
+
+Completing the elimination series (all dec(z8), n=1000):
+
+| lever | arm | R-amp err | 15–40 Hz | verdict |
+|---|---|---|---|---|
+| — | baseline (6M enc, 42k dec) | 0.573 | 0.800 | reference |
+| resolution ×2 (pool) | `swdi3mrg` | 0.683 | 0.835 | null (worse) |
+| resolution ×2 (native) | `7ztxt6ev` | 0.747 | 0.867 | null (worse) |
+| encoder capacity ×4 | `hbjg5oen` (23.8M) | 0.565 | 0.792 | null (~3% RMSE) |
+| decoder capacity ×50 | big-decoder on frozen codes | 0.551 | 0.802 | null |
+| quantization depth | z1→z8 | monotone helps | — | codes ≈ z (again) |
+
+**Representation check (important):** the tokenizer trains on mV (`npy_path` × 0.00488, MHI
+manifest) while every probe above fed `waveform_path_psa`. Re-evaluated in the EXACT trainer
+representation on held-out manifest rows: rel RMSE 0.673 / R-amp **0.565** / 15–40 Hz **0.813**
+— the same numbers. The finding is not a representation artifact. (A blanket-scaled
+`waveform_path_original` eval IS wrong — per-source ADC scales — and must not be used.)
+
+**Conclusion of the elimination:** the fine-grain loss is real, in-distribution, and is not
+fixed by resolution, encoder capacity, decoder capacity, or quantization depth. What every arm
+shared is the **objective**: plain MSE reconstruction (+ aux). MSE is the textbook cause of
+smooth, transient-averaging reconstructions; audio codecs solved exactly this with multi-scale
+STFT/spectral losses and adversarial terms (SoundStream, EnCodec). Step-0's priority #3
+(objective) is now the only surviving lever, with two concrete arms:
+
+1. **Multi-scale spectral loss** (STFT L1 across window sizes) ± high-band weighting — the
+   SoundStream/EnCodec recipe, directly portable to `train_tokenizer_aux.py`.
+2. **Fiducial supervision** — R-amplitude / ST-level regression targets per lead (GEM's
+   released beat-level MIMIC-IV measurements).
+
+Remember throughout: reconstruction fidelity is an intermediate proxy. Whatever wins here still
+gates through a short Stage-3 + judged subset (the depth-2 lesson) before any claim.
