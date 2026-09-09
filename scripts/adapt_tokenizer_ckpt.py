@@ -40,6 +40,9 @@ def main():
     ap.add_argument("--out", required=True, help="output production-format checkpoint")
     ap.add_argument("--ref", default=PROD_REF, help="reference production checkpoint for key validation")
     ap.add_argument("--no-validate", action="store_true")
+    ap.add_argument("--drop_decoder", action="store_true",
+                    help="omit decoder.* keys (the bridge/LLM never use the decoder; a non-legacy "
+                         "decoder tail would otherwise leave shape-mismatched keys in the file)")
     a = ap.parse_args()
 
     ckpt = torch.load(a.inp, map_location="cpu", weights_only=False)
@@ -50,6 +53,8 @@ def main():
     cb = int(args.get("codebook_size", 512) or 512)
 
     msd = build_model_state_dict(ckpt)
+    if a.drop_decoder:
+        msd = {k: v for k, v in msd.items() if not k.startswith("decoder.")}
     config = {
         "encoder_name": encoder_name,
         "quantizer_name": "ECG_Tokenizer_Quantizer",

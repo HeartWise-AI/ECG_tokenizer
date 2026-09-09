@@ -119,3 +119,64 @@ What this establishes:
 "half the R-wave voltage does not survive the encoder" → half is rendering bias; the res-164
 40–125 Hz drop was a decoder-tail change; the ×50-decoder null is void; depth-16 is the actual
 bit-rate elimination; the elimination arms were not the exact production recipe (`endp_weight`).
+
+## 6. Results (Sep 9, 19:20 UTC) — 2×2 read-out
+
+All four cells scored with the corrected probe, n = 1,000, **manifest rows** (trainer
+representation; psa rows in `analysis/tokenizer_axis_probe/fiducial_fidelity_<arm>.json` agree
+within ±0.02). `dec_z8` = full quantized path (what a decoder from the codes achieves);
+`dec_h` = unquantized.
+
+| arm (dec_z8) | rel RMSE | R-amp | **R-amp windowed** | **signed bias** | 15–40 rel err | **15–40 energy ratio** | 40–125 energy | 0.5–4 / 4–15 rel | ST abs err |
+|---|---|---|---|---|---|---|---|---|---|
+| x1_split (L1, legacy) | 0.673 | 0.565 | 0.486 | −0.461 | 0.813 | 0.199 | 0.58 | 0.618 / 0.661 | 0.057 |
+| x1_l1_v2 (L1, v2 tail) | 0.650 | 0.477 | 0.406 | −0.352 | 0.727 | 0.448 | 0.01 | 0.624 / 0.648 | 0.063 |
+| **x1_spec03_v2 (spec, v2)** | **0.612** | **0.344** | **0.285** | **−0.143** | **0.695** | **0.770** | 0.28 | **0.571 / 0.607** | 0.069 |
+| x1_spec03_legacy (spec, legacy) | 0.627 | 0.400 | 0.321 | −0.278 | 0.738 | 0.533 | **1.06** | 0.574 / 0.606 | 0.068 |
+| x1_spec03_v2 **dec_h** | 0.626 | 0.342 | 0.306 | **−0.039** | 0.721 | **0.936** | 0.38 | 0.587 / 0.616 | 0.070 |
+
+**Attribution (windowed R-amp / 15–40 Hz energy ratio):**
+- decoder tail alone (x1_l1_v2 − x1_split): −0.08 / +0.25 — the tail cap was real.
+- spectral loss on top of the v2 tail: −0.12 / +0.32.
+- spectral loss through the *legacy* tail: −0.165 / +0.33 — the loss reaches the **encoder**
+  even when the decoder cannot render it, but the legacy tail then dumps the energy into the
+  40–125 Hz artifact band (1.06 vs 0.01 for L1+v2).
+- Effects are additive (−0.08 −0.12 = −0.20 = measured −0.20). The unquantized path renders
+  R-peaks at full height (bias −0.04, 94 % of 15–40 Hz energy); quantization now costs 0.02
+  windowed R-amp and 17 points of 15–40 Hz energy — for the first time the codes, not the
+  objective, are the residual limit on fine grain.
+- Windowed R-amp 0.285 sits on the adversarial review's ≈0.30 readout ceiling (measured on the
+  *frozen* encoder), so most of the gain is the shrinkage bias removed, with a small encoder
+  gain on top (0.30 → 0.285). The pre-registered "encoder stored more" threshold of 0.25 was
+  **not** reached.
+
+**Guardrails.** Low band improved (0.5–4 / 4–15 Hz rel err 0.618/0.661 → 0.571/0.607).
+**ST absolute error regressed** 0.057 → 0.069 mV (half of that from the tail alone: 0.063), i.e.
+12 µV against a 100 µV clinical threshold — flagged, not fatal. 40–125 Hz energy 0.28 is the
+cost of down-weighting that band ×0.25 rather than 0.
+
+**Frozen-code probes** (n = 10,000, patient-grouped, AUROC, 95 % CI):
+
+| | x1_split | x1_l1_v2 | x1_spec03_v2 | x1_spec03_legacy |
+|---|---|---|---|---|
+| 62-label macro | 0.87 | **0.88** | 0.86 | 0.86 |
+| LVEF ≤ 40 | 0.85 (0.81–0.88) | 0.85 (0.81–0.88) | 0.85 (0.81–0.88) | 0.86 (0.83–0.89) |
+| AFib-5y | 0.78 (0.75–0.81) | 0.77 (0.74–0.80) | 0.76 (0.73–0.79) | 0.76 (0.73–0.79) |
+| SHD | 0.69 (0.66–0.73) | 0.71 (0.67–0.74) | 0.69 (0.66–0.73) | 0.71 (0.68–0.74) |
+| ACS acute | 0.83 (0.77–0.88) | 0.84 (0.79–0.89) | 0.82 (0.77–0.87) | 0.80 (0.74–0.85) |
+| T-inv inferior / ST-dep lateral / LAE | 0.72 / 0.79 / 0.77 | 0.75 / 0.79 / 0.78 | 0.71 / 0.76 / 0.75 | 0.70 / 0.76 / 0.73 |
+
+Every endpoint is within its CI of baseline. The spectral arms sit ≈0.01–0.03 **below** the
+L1 arms on the low-frequency morphology rows the adversarial review flagged (T inversion,
+ST depression, LAE) — consistent with bits reallocated toward QRS detail at fixed bit-rate.
+The decoder-tail-only control has the best probe (macro 0.88, +0.014). Neither is decisive
+(R2: probe ≠ generation).
+
+**Decision:** the objective hypothesis is confirmed on fidelity and the arm passes its
+guardrails except a 12 µV ST regression. Per the decision rule the call is made at Stage-3:
+- Stage-1 time-axis bridge on `x1_spec03_v2` launched 19:35 UTC (`spec03v2_cb8_fullETG_timeaxis.yaml`,
+  wandb `mu61kahl`, GPUs 0,1, recipe identical to `6aeuhpxo`), then MedGemma retrain + s3000 judge.
+- λ sweep cell `x1_spec03_v2` → `x1_spec01_v2` (λ = 0.1, v2 tail) training on GPU 2 (wandb
+  `x1_spec01_v2`) to test whether the ST / morphology-probe cost disappears at lower weight.
+- `x1_l1_v2` adapted (`checkpoints/x1_l1_v2_adapted/`) as the second Stage-1 candidate if the
+  spectral bridge does not beat `72g2pvq9` at the judge.
