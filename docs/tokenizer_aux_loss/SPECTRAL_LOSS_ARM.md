@@ -96,6 +96,11 @@ What this establishes:
   independently confirms the MUSE 4.88 µV/unit factor. `X_PTB_cleaned.npy` is in MUSE-like units
   (median R 136 units), not PTB-XL's native µV — apply 0.00488; provenance of that file is not
   documented, so re-derive from the WFDB source before any publication-grade PTB-XL number.
+- **Cross-checked against the WCR v2 Notion pages** (DeepECG-SSL v2 Amp-Preserved `3250855e…`, WCR v1-vs-v2
+  `3230855e…`): MHI 0.00488, MIMIC 0.001 (500 Hz → 250), CODE-15 0.4694, UKBB/CLSA 1.0 (pre-scaled
+  `X_CLSA_cleaned_SCLAED_no_zeros_nans.npy`), **PTB-XL raw ≈ 0.005 "similar ADC to MUSE GE"** — which
+  matches the 0.00488 inferred here from R amplitudes. Harvard-Emory is not on those pages; its
+  `.npy` are documented as mV in `HARVARD_EMORY_ECG_GUIDE.md` and the R amplitudes agree.
 - **The spectral recipe's constants transfer.** 15–40 Hz carries 11–16 % of power on every
   source, 40–125 Hz ≤ 2.2 % (MGH 5.8 %, see below), 60 Hz hum ≤ 0.2 %; the STFT noise floor
   (5th percentile |X| at n=32) is 0.002–0.008, so ε = 1e-3 sits at or below it on all sources.
