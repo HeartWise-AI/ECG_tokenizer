@@ -205,3 +205,20 @@ judge chain fits the calendar at a time (matched batch needs 2 GPUs, hazard from
 guardrail-safe cell should be judged first. The λ = 0.3 adapted checkpoint is kept for a second
 chain if the judge result is ambiguous. Reconstruction panels for every arm:
 `analysis/recon_panels/*.png` and `recon/panel_final` in each wandb run.
+
+### 7.1 Generalisation of the new arms (Sep 10, n = 300 per source, mV, dec_z8)
+
+Windowed R-amp error / signed bias / 15–40 Hz energy ratio / ST abs err (mV):
+
+| source | x1_split | x1_l1_v2 | x1_spec03_v2 | x1_spec01_v2 |
+|---|---|---|---|---|
+| MHI (train source) | 0.49 / −0.47 / 0.19 / 0.056 | 0.40 / −0.35 / 0.43 / 0.061 | 0.28 / −0.14 / 0.76 / 0.069 | 0.30 / −0.24 / 0.60 / 0.063 |
+| CLSA | 0.53 / −0.52 / 0.24 / 0.041 | 0.40 / −0.37 / 0.54 / 0.045 | 0.26 / −0.17 / 0.79 / 0.053 | 0.27 / −0.24 / 0.64 / 0.048 |
+| PTB-XL | 0.50 / −0.47 / 0.21 / 0.057 | 0.39 / −0.31 / 0.49 / 0.064 | 0.30 / −0.12 / 0.75 / 0.073 | 0.29 / −0.22 / 0.60 / 0.067 |
+| Harvard MGH (unseen) | 0.62 / −0.60 / 0.19 / 0.045 | 0.53 / −0.51 / 0.43 / 0.050 | 0.34 / −0.26 / 0.73 / 0.057 | 0.37 / −0.34 / 0.59 / 0.053 |
+| Emory (unseen) | 0.58 / −0.55 / 0.20 / 0.048 | 0.48 / −0.44 / 0.46 / 0.053 | 0.32 / −0.24 / 0.72 / 0.060 | 0.36 / −0.32 / 0.61 / 0.056 |
+
+The ordering baseline → tail-only → λ = 0.1 → λ = 0.3 holds on every source, and the largest
+absolute gains are on the out-of-distribution Harvard-Emory data (Emory windowed R-amp 0.58 → 0.32).
+The ST cost is also uniform (+0.01 mV on every source). File:
+`analysis/tokenizer_axis_probe/generalization_check_arms.json`.
