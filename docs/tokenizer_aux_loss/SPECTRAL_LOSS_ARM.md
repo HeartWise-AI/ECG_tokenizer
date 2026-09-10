@@ -242,3 +242,25 @@ AUROCs cannot resolve arm differences below ≈0.03 at n = 10,000. (3) The 62-la
 ±0.001 across seeds, so `x1_l1_v2`'s 0.879 vs 0.867–0.869 for λ = 0.1 (and 0.859 for λ = 0.3) is
 above seed noise for that metric; a seed replicate of `x1_l1_v2` is running to confirm before it
 weighs on the Stage-3 candidate choice. Per-label morphology rows are within ±0.005.
+
+### 7.3 Seed replicate of the tail-only control (Sep 10, 16:45 UTC) — its probe lead is real
+
+`x1_l1_v2_s2` (wandb `1uw4qzsz`): fidelity reproduces (windowed R-amp 0.401 vs 0.406, bias −0.35,
+15–40 energy 0.44 vs 0.45); 62-label macro **0.880 vs 0.879** (seed 1). Full picture, two seeds each:
+
+| tokenizer | macro (s1 / s2) | windowed R-amp | T-inv inf | reg. irregular | ST-dep lat | LAE |
+|---|---|---|---|---|---|---|
+| x1_split (baseline) | 0.865 | 0.49 | 0.72 | 0.71 | 0.79 | 0.77 |
+| **tail-only (L1 + v2)** | **0.879 / 0.880** | 0.40 | **0.75 / 0.74** | **0.81 / 0.82** | 0.79 / 0.80 | 0.78 / 0.77 |
+| spectral λ = 0.1 + v2 | 0.867 / 0.869 | **0.30** | 0.72 / 0.72 | 0.79 / 0.79 | 0.77 / 0.78 | 0.77 / 0.77 |
+| spectral λ = 0.3 + v2 | 0.859 | 0.29 | 0.71 | 0.72 | 0.76 | 0.75 |
+
+With macro seed noise at ±0.001, the ordering tail-only > λ 0.1 > λ 0.3 on the frozen-code probe is
+real: the spectral term costs ≈0.012 macro at λ = 0.1 and ≈0.02 at λ = 0.3 relative to the
+decoder-fixed L1 tokenizer, concentrated on T-inversion / rhythm-regularity rows — the bit-reallocation
+cost the adversarial review predicted. Endpoints are indistinguishable (all within ±0.03 seed noise).
+So there are **two live candidates with opposite strengths**: the spectral tokenizer wins fidelity
+by a wide margin (R-amp 0.30 vs 0.40, bias −0.2 vs −0.35), the tail-only tokenizer wins the linear
+probe by 0.012. Which matters for generated reports is exactly what the Stage-3 + judge gate
+measures (R2: probe ≠ generation) — both should reach it. Stage-1 on λ = 0.1 continues
+(`k5osz5he`); the tail-only Stage-1 is scheduled as the second chain.
