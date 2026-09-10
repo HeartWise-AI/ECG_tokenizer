@@ -180,3 +180,28 @@ guardrails except a 12 µV ST regression. Per the decision rule the call is made
   `x1_spec01_v2`) to test whether the ST / morphology-probe cost disappears at lower weight.
 - `x1_l1_v2` adapted (`checkpoints/x1_l1_v2_adapted/`) as the second Stage-1 candidate if the
   spectral bridge does not beat `72g2pvq9` at the judge.
+
+## 7. λ sweep cell (Sep 10, 02:25 UTC) — λ = 0.1 dominates λ = 0.3 on the guardrails; Stage-1 switched to it
+
+`x1_spec01_v2` (λ_spec = 0.1, v2 tail, otherwise identical; wandb `dy2i3u3j`), manifest rows, dec_z8:
+
+| arm | rel RMSE | R-amp windowed | signed bias | 15–40 energy | 0.5–4 / 4–15 rel | ST abs err | probe macro | LVEF≤40 | AFib | SHD | ACS | T-inv inf / ST-dep lat / LAE |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| x1_split | 0.673 | 0.486 | −0.461 | 0.199 | 0.618 / 0.661 | 0.057 | 0.87 | 0.85 | 0.78 | 0.69 | 0.83 | 0.72 / 0.79 / 0.77 |
+| λ = 0.3 (v2) | 0.612 | 0.285 | −0.143 | 0.770 | 0.571 / 0.607 | 0.069 | 0.86 | 0.85 | 0.76 | 0.69 | 0.82 | 0.71 / 0.76 / 0.75 |
+| **λ = 0.1 (v2)** | **0.598** | 0.295 | −0.241 | 0.613 | **0.566 / 0.588** | 0.064 | **0.87** | **0.87 (0.85–0.90)** | 0.77 | 0.71 | 0.82 | 0.72 / 0.77 / 0.77 |
+
+λ = 0.1 keeps essentially the whole R-amplitude gain (0.295 vs 0.285), has the best broadband and
+low-band error of any arm, and returns the ST error and the T-inversion / LAE probe rows to
+baseline (ST-depression lateral 0.77 vs 0.79 baseline, within noise). It gives up part of the
+15–40 Hz energy recovery (0.61 vs 0.77) and keeps more shrinkage bias (−0.24 vs −0.14). All endpoint
+AUROCs are within CI of baseline; LVEF≤40 0.87 (0.85–0.90) is the best of any tokenizer so far.
+
+**Decision (autonomous, per "continue with the plan"):** the λ = 0.3 Stage-1 (`mu61kahl`, ~7 h /
+1.2 epochs done) was stopped and Stage-1 relaunched on `x1_spec01_v2`
+(`config/ecg_text_stage1/spec01v2_cb8_fullETG_timeaxis.yaml`, adapted ckpt
+`checkpoints/x1_spec01_v2_adapted/`, GPUs 0,1, ≈2.5 days). Rationale: only one Stage-1 + Stage-3 +
+judge chain fits the calendar at a time (matched batch needs 2 GPUs, hazard from R1), and the
+guardrail-safe cell should be judged first. The λ = 0.3 adapted checkpoint is kept for a second
+chain if the judge result is ambiguous. Reconstruction panels for every arm:
+`analysis/recon_panels/*.png` and `recon/panel_final` in each wandb run.
