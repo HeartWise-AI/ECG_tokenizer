@@ -195,7 +195,8 @@ guardrails except a 12 µV ST regression. Per the decision rule the call is made
 low-band error of any arm, and returns the ST error and the T-inversion / LAE probe rows to
 baseline (ST-depression lateral 0.77 vs 0.79 baseline, within noise). It gives up part of the
 15–40 Hz energy recovery (0.61 vs 0.77) and keeps more shrinkage bias (−0.24 vs −0.14). All endpoint
-AUROCs are within CI of baseline; LVEF≤40 0.87 (0.85–0.90) is the best of any tokenizer so far.
+AUROCs are within CI of baseline. (LVEF≤40 0.87 (0.85–0.90) looked like the best of any tokenizer; the seed
+replicate in §7.2 gives 0.85 — it was seed noise.)
 
 **Decision (autonomous, per "continue with the plan"):** the λ = 0.3 Stage-1 (`mu61kahl`, ~7 h /
 1.2 epochs done) was stopped and Stage-1 relaunched on `x1_spec01_v2`
@@ -222,3 +223,22 @@ The ordering baseline → tail-only → λ = 0.1 → λ = 0.3 holds on every sou
 absolute gains are on the out-of-distribution Harvard-Emory data (Emory windowed R-amp 0.58 → 0.32).
 The ST cost is also uniform (+0.01 mV on every source). File:
 `analysis/tokenizer_axis_probe/generalization_check_arms.json`.
+
+### 7.2 Seed replicate of λ = 0.1 (Sep 10, 09:44 UTC) — fidelity reproduces; probe noise floor measured
+
+`x1_spec01_v2_s2` (identical recipe, different shuffle/init; wandb `1mod7j9d`), manifest rows, dec_z8:
+
+| | seed 1 | seed 2 | seed spread |
+|---|---|---|---|
+| rel RMSE / windowed R-amp / bias / 15–40 energy / ST | 0.598 / 0.295 / −0.24 / 0.61 / 0.064 | 0.609 / 0.300 / −0.17 / 0.72 / 0.066 | ±0.01 / ±0.005 / ±0.04 / ±0.06 / ±0.001 |
+| probe macro (62 labels) | 0.867 | 0.869 | ±0.001 |
+| LVEF≤40 / AFib / SHD / ACS | 0.87 / 0.77 / 0.71 / 0.82 | 0.85 / 0.77 / 0.70 / 0.84 | **±0.01–0.02** |
+| T-inv inferior / ST-dep lateral / LAE | 0.72 / 0.77 / 0.77 | 0.72 / 0.78 / 0.77 | ±0.005 |
+
+Consequences: (1) the fidelity gain is fully reproducible; the 15–40 Hz energy ratio is the noisiest
+fidelity number (0.61 vs 0.72). (2) **Correction to §7 and the Notion note: "LVEF≤40 0.87, best of
+any tokenizer" was seed noise** — seed 2 gives 0.85 (0.81–0.88), the baseline value; endpoint probe
+AUROCs cannot resolve arm differences below ≈0.03 at n = 10,000. (3) The 62-label macro is stable to
+±0.001 across seeds, so `x1_l1_v2`'s 0.879 vs 0.867–0.869 for λ = 0.1 (and 0.859 for λ = 0.3) is
+above seed noise for that metric; a seed replicate of `x1_l1_v2` is running to confirm before it
+weighs on the Stage-3 candidate choice. Per-label morphology rows are within ±0.005.
