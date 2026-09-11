@@ -17,6 +17,7 @@ p="checkpoints/ECG_Text_Stage1/ecg_text_stage1_x1spec01v2_cb8_fulletg_timeaxis/k
 sd=torch.load(p, map_location="cpu", weights_only=False)
 print("[chain] ckpt keys:", list(sd)[:6], "| epoch:", sd.get("epoch"))
 PY
+touch /volume/ECG_tokenizer/logs/.spec01_stage3_started
 MASTER_PORT=29723 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   bash scripts/runner.sh --base_config config/llm_finetuning/medgemma/spec01v2_cb8_timeaxis_retrain.yaml \
   --selected_gpus 0,1 --use_wandb true --run_mode train > logs/medgemma_spec01v2.log 2>&1
