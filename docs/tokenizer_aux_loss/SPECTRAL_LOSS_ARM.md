@@ -264,3 +264,27 @@ by a wide margin (R-amp 0.30 vs 0.40, bias −0.2 vs −0.35), the tail-only tok
 probe by 0.012. Which matters for generated reports is exactly what the Stage-3 + judge gate
 measures (R2: probe ≠ generation) — both should reach it. Stage-1 on λ = 0.1 continues
 (`k5osz5he`); the tail-only Stage-1 is scheduled as the second chain.
+
+## 8. Stage-1 complete (Sep 12, 17:13 UTC) — spectral bridge ties/edges the champion; Stage-3 running
+
+Stage-1 on `x1_spec01_v2` (`k5osz5he`, 10/10 epochs, zero crashes) vs the champion's Stage-1
+(`6aeuhpxo`, same recipe on `x1_split`), final two validation epochs:
+
+| epoch | run | ETG next-acc | R@1 | R@5 | tail@5 | ETM acc | loss |
+|---|---|---|---|---|---|---|---|
+| 9 | spectral | 0.896 | 0.257 | 0.775 | 0.098 | 0.764 | 3.237 |
+| 9 | champion | 0.900 | 0.229 | 0.756 | 0.100 | 0.768 | 3.263 |
+| **10** | **spectral** | **0.901** | **0.252** | **0.758** | 0.072 | 0.805 | **3.216** |
+| 10 | champion | 0.898 | 0.237 | 0.737 | 0.073 | 0.809 | 3.232 |
+
+Spectral is +0.003 next-acc, +0.015 R@1, +0.021 R@5 at epoch 10 — i.e. **a tie to a slight edge**.
+⚠️ This is NOT evidence of anything: the depth-2 arm won Stage-1 next-acc at 10/10 matched epochs
+and then **lost** the judge (`DEPTH2_RESULT.md`), which is exactly why Stage-1 is not a gate. Recorded
+only to show the bridge trained healthily on the new tokenizer.
+
+**Stage-3 launched automatically** at 17:18 UTC (`scripts/chain_stage3_spec01.sh`) on GPUs 0,1 with
+`gradient_accumulation_steps: 24` (effective batch 768, matched to the champion's 16×16×3).
+Throughput 1.10 it/s over 227,324 micro-batches ⇒ **≈57 h, not the ~38 h the champion took on 3
+GPUs** — the optimizer trajectory is matched, the wall-clock is not, because GPU 2 is held by the
+tail-only Stage-1. Expected finish ≈ Sep 15 02:00 UTC, then `scripts/chain_judge_spec01.sh` runs
+s3000 generation → GT-hash check vs the champion's CSV → 8-shard MiniMax judge.
