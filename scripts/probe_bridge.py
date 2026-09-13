@@ -62,13 +62,22 @@ def load_bridge(ckpt_path, dev):
         codebook_dropout=float(g("bridge_codebook_dropout", 0.0)),
         txt_vocab_size=txt_vocab, txt_pad_id=0, txt_cls_id=1,
         cross_every=int(g("cross_every", 2)), bert_layers=g("bert_layers"),
+        # Sep 13 2026 — hazard R7: these three were NOT threaded, so a time-axis bridge was
+        # rebuilt on the channel axis and load_state_dict(strict=False) silently dropped
+        # time_proj.*; the probe then reported a number for a bridge that never existed.
+        token_axis=str(g("bridge_token_axis", "channel") or "channel"),
+        kv_source=g("bridge_kv_source", None),
+        codebook_dim=int(g("bridge_codebook_dim", 82) or 82),
     )
     res = bridge.load_state_dict(msd, strict=False)
     ecg_keys = [k for k in bridge.state_dict() if any(t in k for t in ("embed_tables", "queries", "stage1_blocks", "_pool", "ecg", "time"))]
     ecg_missing = [k for k in res.missing_keys if any(t in k for t in ("embed_tables", "queries", "stage1_blocks", "_pool", "ecg", "time"))]
     print(f"  bridge loaded @ epoch {sd.get('epoch')}: {len(msd)} keys | missing {len(res.missing_keys)} (ECG-path missing {len(ecg_missing)}) | unexpected {len(res.unexpected_keys)}")
     if ecg_missing:
-        print("  WARNING ECG-path missing:", ecg_missing[:6])
+        raise RuntimeError(f"ECG-path weights missing from the rebuilt bridge: {ecg_missing[:8]} "
+                           "(hazard R7 — never downgrade this to a warning)")
+    print(f"  token_axis={bridge.token_axis} kv_source={bridge.kv_source} "
+          f"num_steps={bridge.num_steps} codebook_dim={bridge.codebook_dim}")
     return bridge.to(dev).eval(), keep, off
 
 
@@ -153,6 +162,9 @@ def main():
 
     enc, q = load_tokenizer(dev, a.tok)
     bridge, keep, off = load_bridge(bridge_ckpt, dev)
+    if getattr(bridge, "kv_source", "discrete") == "continuous":
+        bridge.attach_quantizer(getattr(q, "quantizer", q))   # time-axis kv rebuilds z via the frozen RVQ
+        print("  attached frozen quantizer (kv_source=continuous)")
     print(f"  codebook slice: indices[..., {off}:{off+keep}]")
     t = time.time()
     X = extract(enc, q, bridge, qa["waveform_path_psa"].tolist(), dev, keep, off, repr_mode=a.repr_mode)
