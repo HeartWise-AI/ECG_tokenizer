@@ -38,11 +38,25 @@ class AuxDataset(Dataset):
     """Waveform + 77 binary labels + physiologic regression targets. NaN = 'no target'."""
 
     def __init__(self, tok_parquet, aux_parquet, length=2500, phys_stats=None,
-                 path_col="waveform_path_psa", scale=1.0, labels_from=None):
+                 path_col="waveform_path_psa", scale=1.0, labels_from=None, split_filter="train"):
         import pyarrow.parquet as _pq
         have = _pq.read_schema(tok_parquet).names
-        cols = [c for c in ([path_col, "waveform_name"] + ECG_PATTERNS + ENDPOINTS) if c in have]
+        cols = [c for c in ([path_col, "waveform_name", "split"] + ECG_PATTERNS + ENDPOINTS) if c in have]
         df = pd.read_parquet(tok_parquet, columns=cols)
+        # HAZARD R12 (found Sep 13 2026). `mhi_mv_manifest.parquet` is 664,697 train + 5,000 TEST
+        # rows, and those 5,000 test ECGs ARE the MHI half of every downstream evaluation
+        # (probe_tokenizer's 10k sample, the s3000 judge subset, the 49,776-row full test).
+        # They also carry the endpoint labels this trainer supervises when --endp_weight > 0
+        # (EF 2,656 / SHD 3,039 / AFib 3,121 non-null). Training on the whole file therefore fit
+        # the endpoint heads on the ANSWERS of the ECGs the endpoint AUROCs are later quoted on.
+        # Every tokenizer before this fix (x1_split included) was trained that way.
+        # The 62 diagnostic labels and the physiologic targets are NOT affected: 0 of the 5,000
+        # test names appear in either source parquet, so they were masked out.
+        if split_filter and "split" in df.columns:
+            n0 = len(df)
+            df = df[df["split"] == split_filter]
+            print(f"[data] split_filter='{split_filter}': {n0:,} -> {len(df):,} rows "
+                  f"(dropped {n0 - len(df):,} held-out ECGs; see hazard R12)", flush=True)
         if labels_from is not None and not all(c in df.columns for c in ECG_PATTERNS):
             lab = pd.read_parquet(labels_from, columns=["waveform_name"] + ECG_PATTERNS).drop_duplicates("waveform_name")
             df = df.merge(lab, on="waveform_name", how="left")
@@ -179,6 +193,12 @@ def main():
     ap.add_argument("--out_len", type=int, default=82,
                     help="encoder temporal resolution (latent steps for 10 s). 82=legacy ~122 ms/step; 164=~61 ms/step. Requires --enc_width>0; quantizer+decoder geometry follow.")
     ap.add_argument("--labels_from", default=None, help="parquet supplying the 77 labels if the manifest lacks them)")
+    ap.add_argument("--split_filter", default="train",
+                    help="keep only rows with this value in the manifest's `split` column. "
+                         "MUST stay 'train' (hazard R12: the manifest's 5,000 test ECGs are the "
+                         "MHI half of every downstream eval AND carry the endpoint labels). "
+                         "Pass '' only to reproduce a pre-Sep-13 run bit-for-bit.")
+    ap.add_argument("--seed", type=int, default=42, help="seeds torch/numpy and the DataLoader shuffle")
     # Objective arm (Step-0 addendum 2): multi-scale STFT loss on the reconstruction, added to L1.
     ap.add_argument("--spec_weight", type=float, default=0.0,
                     help="weight on the multi-scale spectral loss (0 = legacy L1-only recipe)")
@@ -207,8 +227,9 @@ def main():
     ref = rank == 0
     os.makedirs(a.out, exist_ok=True)
 
+    torch.manual_seed(a.seed); np.random.seed(a.seed)
     ds = AuxDataset(a.manifest or TOK_TRAIN, AUX_TRAIN, path_col=a.path_col,
-                    scale=a.scale, labels_from=a.labels_from)
+                    scale=a.scale, labels_from=a.labels_from, split_filter=a.split_filter)
     if ref:
         print(f"[data] {len(ds):,} ECGs | phys coverage: " +
               ", ".join(f"{p}={np.isfinite(ds.phys[:, i]).mean()*100:.1f}%" for i, p in enumerate(PHYS)), flush=True)

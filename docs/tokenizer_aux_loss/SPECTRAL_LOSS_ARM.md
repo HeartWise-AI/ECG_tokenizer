@@ -331,3 +331,51 @@ Two findings, both new:
 
 ⚠️ Still a probe, still not a gate (R2). The tail-only control's bridge cannot be probed until its
 Stage-1 finishes (~Sep 15), so the three-way bridge comparison is incomplete.
+
+## 10. Audit findings (Sep 13) — one contamination, two corrections to this document
+
+Three Fable agents audited the codebase and this record. Reports:
+`evidence_spectral_vs_axis/` (`audit1_evalpath_gaps.md`, `audit2_experiment_record.md`,
+`audit3_process_guardrails.md`). The fidelity results of §6–§7 reproduce from the artifacts to the
+printed precision, and §9's bridge probe is confirmed to have run on fixed code
+(`token_axis=time kv_source=continuous`, missing 0). What did not survive:
+
+### 10.1 Endpoint-probe contamination (new hazard R12) — VERIFIED
+`output/mhi_mv_manifest.parquet` is 664,697 train + **5,000 test** rows; the trainer had no split
+filter. Verified directly: **all 5,000 MHI rows of the probe's 10,000-ECG sample are manifest
+test rows, and all 5,000 were in the tokenizer's training set.** Those rows carry EF (2,656),
+SHD (3,039) and AFib (3,121) labels — exactly what `--endp_weight 1.0` supervises. Every endpoint
+AUROC in this program, in `REPRODUCE.md` and on Notion, for any `endp_weight > 0` tokenizer
+(x1_split included) is therefore measured on ECGs whose endpoint labels the model was trained to
+predict.
+
+**Clean, verified by name-overlap = 0:** the 62 diagnostic labels, the physiologic targets, and
+ACS. So the 62-label macro comparisons (§7.3's tail-only lead) and the fidelity results stand.
+**Also reassuring:** the psa fidelity rows are 1,000 MIMIC ECGs the tokenizer never saw, and they
+reproduce the manifest numbers — the headline fidelity gain is measured on genuinely unseen data.
+
+**What this does and does not change.** It does **not** invalidate the live experiment: the
+spectral tokenizer and the champion's `x1_split` carry *identical* contamination, so the
+spectral-vs-champion comparison — and the judge gate it feeds — remains a fair one. It **does**
+invalidate absolute endpoint capability claims, including hazard R4's "raw codes cap at LVEF 0.85 /
+AFib 0.78" and the memory note that aux losses lifted LVEF 0.77→0.85 "unsupervised". Fixed in the
+trainer (`split_filter="train"`, default, loud); a clean re-probe needs an x1_split retrain
+(~3.5 h on 2 GPUs) once a GPU frees.
+
+### 10.2 "Effects are additive" (§6) was a tautology — CORRECTED
+`(A−B) + (B−C) ≡ A−C` for any three numbers, so the "−0.08 −0.12 = −0.20 = measured −0.20" line
+proved nothing. This is the same error `R1_RESULT.md` retracted on Sep 5. The real 2×2 interaction:
+the tail effect is −0.080 at L1 but −0.036 at λ=0.3 (equivalently, the loss effect is −0.165
+through the legacy tail vs −0.121 through v2) ⇒ **+0.044, sub-additive**, n=1 per cell.
+
+### 10.3 "psa and manifest agree within ±0.02" (§6) — CORRECTED
+They differ by up to 0.034 on the 15–40 Hz energy ratio, and the legacy-tail arm's 40–125 Hz
+energy ratio is **2.71 (psa) vs 1.06 (manifest)**. The two sets differ in source (MIMIC vs MHI)
+and exposure (unseen vs trained-on), not only representation.
+
+### 10.4 Smaller corrections
+"77-label macro" is **62 labels** throughout (the probe drops labels with too few positives).
+`x2_depth16` is not the "same L1 recipe": it ran `sem_codebooks 0` at effective batch 32 for
+62,784 steps, so §1 row 5's bit-rate elimination is a two-variable change on one seed.
+The trainer had **no seed at all** until today, so "seed replicate" means "unseeded re-run" and no
+run in this program is bit-reproducible; `--seed` added.

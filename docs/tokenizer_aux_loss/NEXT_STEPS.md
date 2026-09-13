@@ -196,6 +196,22 @@ python scripts/probe_axis_views.py --ckpt <tok.pt> --tag <TAG> --device 0 --n 10
   bridges. Bridge work buys text/fine-detail, not endpoints.
 - **R5 Small n.** ACS n=1,021 (357 pos); chamber n=20 in the judge sample; snapshot LVEF n=47 has
   swung 0.83–0.94 within single runs. Trust full-test numbers with CIs.
+- **R12 🔴 The tokenizer manifest contains the held-out test ECGs, with their endpoint labels.**
+  `output/mhi_mv_manifest.parquet` = 664,697 `split=='train'` + **5,000 `split=='test'`**, and
+  `scripts/train_tokenizer_aux.py` read the whole file with no split filter. Those 5,000 ECGs are
+  *exactly* the MHI half of `probe_tokenizer.py`'s 10,000-ECG sample, of the s3000 judge subset and
+  of the 49,776-row full test (verified Sep 13: overlap 5,000/5,000). They also carry
+  `deepecho_Visually_Estimated_EF` (2,656), `echonext_shd_binary` (3,039) and `afib_label_5y`
+  (3,121), which are exactly the targets `--endp_weight 1.0` supervises. **So every endpoint probe
+  AUROC for a tokenizer trained with `endp_weight > 0` — x1_split included — was measured on ECGs
+  whose endpoint labels the model was explicitly trained to predict.** Not affected: the 62
+  diagnostic labels and the physiologic targets (0 of the 5,000 test names appear in either source
+  parquet, so they were NaN-masked), and ACS (never an endpoint-head target). Fixed Sep 13:
+  `AuxDataset(split_filter="train")` is the default and prints what it drops. Pre-fix checkpoints
+  keep the contamination — quote their endpoint AUROCs only as *relative* comparisons between
+  equally-contaminated arms, never as absolute capability, and re-check R9-style leakage against
+  the **manifest**, not only the QA parquets.
+
 - **R6 Silent weight-drop on eval paths.** Every new structural bridge knob must be threaded into
   *all* loaders. `bridge_mix_strategy` needed patching in three separate eval scripts; the Stage-3
   mismatch guard caught it each time. Keep the guard hard-failing; never downgrade it to a warning.
