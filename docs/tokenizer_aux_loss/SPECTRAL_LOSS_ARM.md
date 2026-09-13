@@ -400,9 +400,12 @@ The runner writes `best_model.pt` mid-training (best-by-validation-snapshot), so
 "wait for `best_model.pt`" trigger fired at step ~4,000 of 227k (01:10 UTC), generated s3000 reports
 from a 2 %-trained model, and — after the merge — handed them to the hardened wrapper, whose shards
 all failed because `FIREWORKS_API_KEY` was not in the environment (the old wrapper `cd`'d into the
-judge repo whose `.env` supplies it; main's does not). **No judge JSON was written; nothing entered
-the record.** The half-trained generations are quarantined under
-`analysis/x1split_judge/STALE_intermediate_ckpt_do_not_use/`. The chain now waits for the Stage-3
+judge repo whose `.env` supplies it; main's does not). **Correction on re-inspection:** the *old*
+branch wrapper had already run at 01:25 UTC on those half-trained generations and written a judge
+JSON (overall 0.463 — a number for a 2 %-trained model). It was never read or reported, and it is
+now quarantined with the generations under
+`analysis/x1split_judge/STALE_intermediate_ckpt_do_not_use/` (README inside). Nothing from it is
+in this document, on Notion, or in memory. The chain now waits for the Stage-3
 *process* to exit with a clean wandb finish line, aborts on a Traceback, and exports the judge
 repo's `.env` before judging. This is hazard R11 in a new costume: wait on the thing that means
 "finished", not on a file that can exist early.
