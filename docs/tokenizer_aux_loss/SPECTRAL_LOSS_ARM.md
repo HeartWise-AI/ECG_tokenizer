@@ -288,3 +288,46 @@ Throughput 1.10 it/s over 227,324 micro-batches ⇒ **≈57 h, not the ~38 h the
 GPUs** — the optimizer trajectory is matched, the wall-clock is not, because GPU 2 is held by the
 tail-only Stage-1. Expected finish ≈ Sep 15 02:00 UTC, then `scripts/chain_judge_spec01.sh` runs
 s3000 generation → GT-hash check vs the champion's CSV → 8-shard MiniMax judge.
+
+## 9. Bridge-level linear probe (Sep 13) — a gap that was open until today, and a broken instrument
+
+Everything in §6–§8 probed the **frozen tokenizer codes**. The representation the LLM actually
+consumes is the tokenizer *plus the bridge*, and that had never been probed for any arm of this
+program. Worse, the tool for it was wrong: `scripts/probe_bridge.py::load_bridge` never passed
+`bridge_token_axis` / `bridge_kv_source` / `bridge_codebook_dim` to the constructor, so a
+time-axis bridge was rebuilt on the **channel axis**, `load_state_dict(strict=False)` silently
+dropped `time_proj.*`, and the script would have printed a plausible AUROC for a model that
+never existed. `attach_quantizer(rvq)` — mandatory for `kv_source='continuous'` — was never
+called either. **This is hazard R7 firing for at least the sixth time.** Fixed in `a5e5b6c`:
+the knobs are threaded, the quantizer is attached, and missing ECG-path weights now raise
+instead of warning.
+
+Probe on the pooled ETC embedding, n = 10,000, patient-grouped, identical harness to the
+tokenizer probe (AUROC, 95 % CI):
+
+| | codes only (x1_split) | **+ champion bridge** | codes only (spectral) | **+ spectral bridge** |
+|---|---|---|---|---|
+| 62-label macro | 0.865 | **0.879** | 0.868 | **0.887** |
+| axis left / right | 0.85 / 0.92 | 0.87 / 0.92 | 0.85 / 0.94 | **0.88 / 0.94** |
+| LVEF ≤ 40 | 0.85 | **0.79** (0.74–0.83) | 0.86 | **0.82** (0.78–0.86) |
+| AFib-5y | 0.78 | **0.73** (0.70–0.76) | 0.77 | **0.73** (0.70–0.76) |
+| SHD | 0.69 | **0.66** (0.63–0.70) | 0.70 | **0.66** (0.63–0.69) |
+| ACS acute | 0.83 | 0.84 (0.79–0.89) | 0.83 | 0.84 (0.78–0.89) |
+
+Two findings, both new:
+
+1. **The bridge trades endpoints for diagnostic labels, in BOTH tokenizers.** Going codes →
+   bridge, the 62-label macro *rises* (+0.014 champion, +0.019 spectral) while LVEF drops
+   **0.85 → 0.79** and **0.86 → 0.82**, AFib 0.78 → 0.73, SHD ~0.70 → 0.66. The bridge is trained
+   contrastively against diagnostic text, so it sharpens exactly what the text names and discards
+   the rest. Note this happens despite the bridge representation being 768-d against the codes'
+   128-d, i.e. the linear probe has *more* capacity and still does worse on endpoints. This
+   sharpens hazard R4 from "endpoints are tokenizer-capped" to "**the bridge actively destroys
+   ~0.05 AUROC of endpoint information the codes already carry**" — a concrete, addressable
+   target that the endpoint-readout work (Step A) has been routing around.
+2. **The spectral tokenizer's advantage survives the bridge and grows slightly**: +0.003 macro at
+   the codes, **+0.008 at the bridge**; LVEF +0.03 at the bridge; axis left +0.01, right +0.02.
+   Everything else ties. Consistent with, but not proof of, a Stage-3 win.
+
+⚠️ Still a probe, still not a gate (R2). The tail-only control's bridge cannot be probed until its
+Stage-1 finishes (~Sep 15), so the three-way bridge comparison is incomplete.
