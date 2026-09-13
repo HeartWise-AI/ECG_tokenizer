@@ -394,3 +394,15 @@ markers; `attach_quantizer` relaxed to allow a bridge that keeps fewer levels th
 (the depth-2 case main's version rejected). Full non-slow suite: **389 passed, 23 skipped**. Running
 GPU jobs were unaffected (`runner.sh` is identical on main; Python jobs hold their imports). The
 judge chain was relaunched with the identities the hardened wrapper now requires.
+
+### 10.6 Judge-chain incident (Sep 13, 19:46 UTC) — fired on an intermediate checkpoint; no number was produced
+The runner writes `best_model.pt` mid-training (best-by-validation-snapshot), so the chain's
+"wait for `best_model.pt`" trigger fired at step ~4,000 of 227k (01:10 UTC), generated s3000 reports
+from a 2 %-trained model, and — after the merge — handed them to the hardened wrapper, whose shards
+all failed because `FIREWORKS_API_KEY` was not in the environment (the old wrapper `cd`'d into the
+judge repo whose `.env` supplies it; main's does not). **No judge JSON was written; nothing entered
+the record.** The half-trained generations are quarantined under
+`analysis/x1split_judge/STALE_intermediate_ckpt_do_not_use/`. The chain now waits for the Stage-3
+*process* to exit with a clean wandb finish line, aborts on a Traceback, and exports the judge
+repo's `.env` before judging. This is hazard R11 in a new costume: wait on the thing that means
+"finished", not on a file that can exist early.
