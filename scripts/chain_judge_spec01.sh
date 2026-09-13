@@ -41,9 +41,20 @@ assert ha == hb
 PY
 echo "[judge-chain] GT hash OK — judging"
 
-# 4. judge, 8 shards
+# 4. judge, 8 shards. The wrapper is main's hardened version (merged Sep 13): it REQUIRES absolute
+# paths and explicit immutable judge identities (hazard R1). The identities below are labels that
+# pin this run's judge configuration (Fireworks MiniMax M2.5, greedy/temp-0 decoding); the
+# wrapper records them in every shard and refuses mutable values like "latest"/"default".
 CSV="$GEN" OUTPUT=/volume/ECG_tokenizer/analysis/x1split_judge/judge_spec01v2_s3000.json \
 OUT_DIR=/volume/ECG_tokenizer/analysis/x1split_judge/spec01v2_judge_shards \
-SHARDS=8 MAX_PARALLEL=4 bash scripts/run_csv_llm_judge_sharded.sh
-[ -s /volume/ECG_tokenizer/analysis/x1split_judge/judge_spec01v2_s3000.json ] \
-  && echo "[judge-chain] COMPLETE" || echo "[judge-chain] JUDGE FAILED"
+SHARDS=8 MAX_PARALLEL=4 \
+PYTHON=/volume/ECG_tokenizer/.venv/bin/python \
+JUDGE_MODEL_ID=accounts/fireworks/models/minimax-m2p5 \
+JUDGE_DEPLOYMENT_ID=fireworks-serverless-minimax-m2p5-2026-09 \
+JUDGE_DECODING_ID=temp0-greedy-v1 \
+bash scripts/run_csv_llm_judge_sharded.sh
+if [ -s /volume/ECG_tokenizer/analysis/x1split_judge/judge_spec01v2_s3000.json ]; then
+  echo "[judge-chain] COMPLETE"
+else
+  echo "[judge-chain] JUDGE FAILED"; exit 1     # hazard R8: never echo success / exit 0 on failure
+fi

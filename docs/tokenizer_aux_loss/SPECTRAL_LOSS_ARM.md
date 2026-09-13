@@ -379,3 +379,18 @@ and exposure (unseen vs trained-on), not only representation.
 62,784 steps, so §1 row 5's bit-rate elimination is a two-variable change on one seed.
 The trainer had **no seed at all** until today, so "seed replicate" means "unseeded re-run" and no
 run in this program is bit-reproducible; `--seed` added.
+
+### 10.5 `origin/main` merged into this branch (Sep 13, 19:50 UTC) — the enforcement finally travels with the code
+The Aug-25 hardening commit `7abe4a1` (fail-closed bridge structural validator in
+`ECG_Tokenizer_Wrapper._load_state_dict`, `utils/patient_identity.py`, `utils/artifact_provenance.py`,
+`scripts/eval_workflow_utils.py`, the hardened judge wrapper with absolute-path and immutable-identity
+checks, and ~1,900 lines of tests including the loader-propagation test that names `probe_bridge.py`)
+was merged into this branch in the live tree. Eight conflicts resolved: this branch's `kv_source` /
+`codebook_dim` logic kept everywhere; main's stricter checks adopted; main's judge scripts taken
+whole. Extensions on top of main: `bridge_kv_source` added to `BRIDGE_STRUCTURE_OPTIONS` and threaded
+through all 17 full-checkpoint loaders + the 2 direct Stage-1 loaders (the propagation test now
+enforces three knobs, not two); `time_embed_tables` / `chan_proj` added to the structural-tensor
+markers; `attach_quantizer` relaxed to allow a bridge that keeps fewer levels than the quantizer has
+(the depth-2 case main's version rejected). Full non-slow suite: **389 passed, 23 skipped**. Running
+GPU jobs were unaffected (`runner.sh` is identical on main; Python jobs hold their imports). The
+judge chain was relaunched with the identities the hardened wrapper now requires.

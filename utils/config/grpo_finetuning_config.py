@@ -72,6 +72,8 @@ class GRPOFinetuningConfig(HeartWiseConfig):
     bridge_bias_last_codebook: Optional[float] = None
     bridge_codebook_dropout: Optional[float] = None
     bridge_mix_strategy: Optional[str] = None
+    bridge_token_axis: Optional[str] = None
+    bridge_kv_source: Optional[str] = None  # None => bridge derives it from token_axis (time->continuous)
     bridge_cross_every: Optional[int] = None
     instruction_dropout: Optional[float] = None
 
