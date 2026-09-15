@@ -68,7 +68,6 @@ def load_bridge(ckpt_path, dev, q):
         # Sep 13 2026 — hazard R7: these three were NOT threaded, so a time-axis bridge was
         # rebuilt on the channel axis and load_state_dict(strict=False) silently dropped
         # time_proj.*; the probe then reported a number for a bridge that never existed.
-        token_axis=str(g("bridge_token_axis", "channel") or "channel"),
         kv_source=g("bridge_kv_source", None),
         codebook_dim=int(g("bridge_codebook_dim", 82) or 82),
     )
