@@ -28,16 +28,20 @@ CK=$(find "$RUNROOT" -name best_model.pt -newer "$MARK" 2>/dev/null | head -1)
 [ -n "$CK" ] || { echo "[judge-chain] no best_model.pt newer than the start marker — ABORT"; exit 1; }
 echo "[judge-chain] checkpoint $CK ($(date -u))"
 
-# 2. generate on the EXACT s3000 subset
+# 2. generate on the EXACT s3000 subset with the TRAINING-TEMPLATE harness (hazard R14, Sep 16):
+#    main's eval_judge_csv.py delegates to rlvr_eval_subset.generate_batched, which hard-codes a
+#    different chat template ("Question: ... Respond concisely ...", other system message) and
+#    hand-rolls left padding -> out-of-distribution prompts + corrupted greedy decoding (junk
+#    prefixes, off-task text, empties). The pre-merge script drives ECGClinicalReportDataset +
+#    custom_collate_fn, i.e. the exact training prompt, and is what produced the champion's August
+#    CSV (judge 0.6598). Same harness, same batch size, same max_new_tokens => like-for-like.
 if [ ! -s "$GEN" ]; then
-  PYTHONPATH=/volume/ECG_tokenizer .venv/bin/python scripts/eval_judge_csv.py \
+  PYTHONPATH=/volume/ECG_tokenizer .venv/bin/python scripts/eval_judge_csv_trainprompt.py \
     --checkpoint "$CK" \
     --subset_parquet /volume/ECG_tokenizer/analysis/x1split_judge/eval_subset_s3000.parquet \
-    --output_csv "$GEN" --device cuda:0 --batch_size 16 --group_by_prompt \
+    --output_csv "$GEN" --device cuda:0 --batch_size 16 --max_new_tokens 96 \
     || { echo "[judge-chain] GENERATION FAILED"; exit 1; }
-  # --group_by_prompt (hazard R13, Sep 16): mixed-prompt batches corrupt greedy decoding through
-  # left-padding; the spectral model returned "" for 49/200 rows batched, 0/200 grouped or at bs=1.
-  echo "[judge-chain] generation done"
+  echo "[judge-chain] generation done (training-template harness)"
 fi
 
 # 3. hazard R1b — ground-truth hash must match the champion's CSV
