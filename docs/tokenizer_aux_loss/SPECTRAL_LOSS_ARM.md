@@ -431,3 +431,22 @@ repo's `.env` before judging. This is hazard R11 in a new costume: wait on the t
 - Also fixed on the way: a duplicated `token_axis` kwarg the merge left in `probe_bridge.py`
   (`ast.parse` does not catch repeated keywords; `py_compile` does — every merged `.py` now
   compile-checked, 0 failures).
+
+### 9.1 Three-way bridge probe (Sep 16, 01:00 UTC) — the control's code-level lead does NOT survive the bridge
+Same harness as §9 (pooled ETC embedding, n = 10,000, patient-grouped; `probe_bridge.py` post-merge,
+strict load, `missing 0 / unexpected 0` for all three; AUROC, 2 dp):
+
+| bridge on … | 62-label macro | LVEF ≤ 40 | AFib | SHD | ACS | axis L | T-inv inf | ST-dep lat | LAE |
+|---|---|---|---|---|---|---|---|---|---|
+| champion tokenizer (x1_split) | 0.879 | 0.79 (0.74–0.83) | 0.73 | 0.66 | 0.84 | 0.87 | 0.77 | 0.80 | 0.75 |
+| **control tokenizer (tail-only)** | 0.883 | 0.80 (0.76–0.84) | 0.72 | 0.67 | **0.86** | 0.87 | 0.76 | 0.81 | 0.73 |
+| **spectral tokenizer (λ = 0.1)** | **0.887** | **0.82** (0.78–0.86) | 0.73 | 0.66 | 0.84 | **0.88** | 0.76 | 0.80 | 0.75 |
+
+At the **codes**, the control led the spectral tokenizer on macro by 0.012 (0.880 vs 0.868, two seeds
+each). After the bridge the order **inverts**: spectral 0.887 > control 0.883 > champion 0.879, and the
+T-inversion / ST-depression / LAE rows that separated them at the codes are now within 0.01 of each
+other. Reading: the bridge's contrastive training re-weights what the codes carry, and the
+low-frequency-morphology advantage of the L1 tokenizer is not among the things it keeps. Caveats:
+one bridge per tokenizer (no seed replicate at this level), 0.004–0.008 macro gaps, all endpoint CIs
+overlapping, and the endpoint rows remain label-contaminated (R12) for every tokenizer equally.
+Still not a gate — but the one representation-level measurement that favoured the control is gone.
