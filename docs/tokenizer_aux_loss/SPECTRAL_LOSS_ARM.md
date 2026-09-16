@@ -420,11 +420,11 @@ repo's `.env` before judging. This is hazard R11 in a new costume: wait on the t
   An empty answer is the model's real output and is scored as wrong by the judge, exactly as every
   historical comparator was scored, so `390eb3d` publishes empties as `""`, aborts only if > 1 % of
   the subset is empty (a degenerate model), and reports the offending text for real `[ERROR:`
-  outputs. Chain relaunched Sep 16 00:40 UTC; its result is the decision gate.
+  outputs. Chain relaunched Sep 16 ≈00:00 UTC; its result is the decision gate.
 - **Control Stage-1 (`akqmggzi`, single-GPU matched recipe) finished 10/10** Sep 15 ~23:00 UTC:
   final next-acc **0.911** (spectral 0.901, champion 0.898), R@5 0.795, tail@5 0.069, ETM acc 0.785.
   Bridge probe on its epoch-10 checkpoint running (completes the three-way bridge comparison of §9).
-- **Control Stage-3 launched** Sep 16 00:05 UTC (`config/llm_finetuning/medgemma/l1v2_cb8_timeaxis_retrain.yaml`,
+- **Control Stage-3 launched** Sep 15 ≈23:58 UTC (`config/llm_finetuning/medgemma/l1v2_cb8_timeaxis_retrain.yaml`,
   wandb pending) on **all three GPUs with the champion's exact accum-16 recipe** — 151,550 micro-batches,
   the champion's own step count — so this candidate reaches the judge with zero recipe deviation.
   ≈ 38–45 h.
@@ -432,7 +432,7 @@ repo's `.env` before judging. This is hazard R11 in a new costume: wait on the t
   (`ast.parse` does not catch repeated keywords; `py_compile` does — every merged `.py` now
   compile-checked, 0 failures).
 
-### 9.1 Three-way bridge probe (Sep 16, 01:00 UTC) — the control's code-level lead does NOT survive the bridge
+### 9.1 Three-way bridge probe (Sep 16, 00:05 UTC) — the control's code-level lead does NOT survive the bridge
 Same harness as §9 (pooled ETC embedding, n = 10,000, patient-grouped; `probe_bridge.py` post-merge,
 strict load, `missing 0 / unexpected 0` for all three; AUROC, 2 dp):
 
