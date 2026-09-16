@@ -204,6 +204,14 @@ python scripts/probe_axis_views.py --ckpt <tok.pt> --tag <TAG> --device 0 --n 10
   `ECGClinicalReportDataset` + `custom_collate_fn` (restored as `scripts/eval_judge_csv_trainprompt.py`,
   row-identity 0.81 with the August CSV). Use only that for MedGemma; never compare CSVs from the two.
 
+- **R14b `main`'s hardened judge wrapper is incompatible with the deployed judge.**
+  `run_csv_llm_judge_sharded.sh` (from `7abe4a1`) validates that every judge example echoes a
+  `workflow_row_id` it injects; `/volume/LLM_JUDGE/judge_eval.py` (unchanged since Mar 2026 — the
+  judge behind every recorded score) does not echo it, so all shards report "failed" AFTER the paid
+  scoring completes. Use `scripts/run_csv_llm_judge_sharded_legacy.sh` (the pre-merge wrapper used by
+  the depth-2 / full-test / time-axis chains) until the judge repo is updated, and never let a
+  workflow "hardening" change the judge protocol mid-comparison.
+
 - **R13 Mixed-prompt batches corrupt greedy decoding.** `generate_batched` left-pads prompts of
   different lengths; the spectral Stage-3 model returned **empty** outputs for 24.5 % of rows in
   batches of 16 mixed prompts and 0 % at batch 1 or with `--group_by_prompt` (Sep 16). The champion
