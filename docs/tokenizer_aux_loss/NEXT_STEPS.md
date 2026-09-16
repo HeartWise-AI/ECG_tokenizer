@@ -196,6 +196,14 @@ python scripts/probe_axis_views.py --ckpt <tok.pt> --tag <TAG> --device 0 --n 10
   bridges. Bridge work buys text/fine-detail, not endpoints.
 - **R5 Small n.** ACS n=1,021 (357 pos); chamber n=20 in the judge sample; snapshot LVEF n=47 has
   swung 0.83–0.94 within single runs. Trust full-test numbers with CIs.
+- **R13 Mixed-prompt batches corrupt greedy decoding.** `generate_batched` left-pads prompts of
+  different lengths; the spectral Stage-3 model returned **empty** outputs for 24.5 % of rows in
+  batches of 16 mixed prompts and 0 % at batch 1 or with `--group_by_prompt` (Sep 16). The champion
+  happened to be robust (0 % either way) so this was invisible until a more padding-sensitive model
+  came along. Always generate with `--group_by_prompt` (or batch 1); never compare a batched CSV
+  against a grouped one; fix position-id/attention-mask handling under left padding before any
+  batched deployment.
+
 - **R12 🔴 The tokenizer manifest contains the held-out test ECGs, with their endpoint labels.**
   `output/mhi_mv_manifest.parquet` = 664,697 `split=='train'` + **5,000 `split=='test'`**, and
   `scripts/train_tokenizer_aux.py` read the whole file with no split filter. Those 5,000 ECGs are

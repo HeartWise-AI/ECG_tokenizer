@@ -450,3 +450,27 @@ low-frequency-morphology advantage of the L1 tokenizer is not among the things i
 one bridge per tokenizer (no seed replicate at this level), 0.004–0.008 macro gaps, all endpoint CIs
 overlapping, and the endpoint rows remain label-contaminated (R12) for every tokenizer equally.
 Still not a gate — but the one representation-level measurement that favoured the control is gone.
+
+### 11.1 The "degenerate model" that wasn't — hazard R13: mixed-prompt batching corrupts greedy decoding (Sep 16, 01:30 UTC)
+The relaunched judge chain was stopped by the new degeneracy cap: **347 / 3,000 (11.6 %) empty
+generations** from the spectral Stage-3 model. Yet its end-of-training validation was healthy and
+*ahead* of the champion (structured F1 39.9 vs 26.0, ROUGE-L 0.766 vs 0.766, loss 0.1113 vs 0.1114).
+Controlled diagnosis on the first 200 rows of s3000 (all `interpretation` prompts, 15 phrasings):
+
+| generator setting | champion (72g2pvq9) | spectral (mrizl8a0) |
+|---|---|---|
+| batch 16, mixed prompts (the chain's default) | **0 / 200** empty | **49 / 200** empty (24.5 %) |
+| batch 1 | — | **0 / 200** |
+| batch 16, `--group_by_prompt` | — | **0 / 200** |
+
+Empty rate varied by prompt phrasing (0–50 %) with no batch-position effect; the decode path is a
+plain `decode(skip_special_tokens=True)`. So the empties are the **left-padding artifact of
+mixed-length prompt batches** that `rlvr_eval_subset.py`'s own `--group_by_prompt` help text warns
+about ("mixed prompt batches can corrupt greedy decoding"). The spectral model is more sensitive to
+it than the champion; the model is not degenerate, and its non-empty outputs are fluent and close
+to the champion's. Consequences: (1) both judge chains now generate with `--group_by_prompt`;
+(2) the champion is being **re-generated under the identical grouped protocol** and re-judged so
+the decision pair is like-for-like (the recorded August champion number used mixed batches and
+may itself carry padding corruption short of empties); (3) padding sensitivity is a real
+generation-path defect (position ids / attention mask under left padding) to fix in the wrapper
+before any batched deployment — logged as **R13** in `NEXT_STEPS.md`.
