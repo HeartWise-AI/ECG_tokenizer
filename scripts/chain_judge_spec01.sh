@@ -59,18 +59,15 @@ echo "[judge-chain] GT hash OK — judging"
 set -a; . /volume/LLM_JUDGE/.env; set +a
 [ -n "${FIREWORKS_API_KEY:-}" ] || { echo "[judge-chain] FIREWORKS_API_KEY empty — ABORT"; exit 1; }
 
-# 4. judge, 8 shards. The wrapper is main's hardened version (merged Sep 13): it REQUIRES absolute
-# paths and explicit immutable judge identities (hazard R1). The identities below are labels that
-# pin this run's judge configuration (Fireworks MiniMax M2.5, greedy/temp-0 decoding); the
-# wrapper records them in every shard and refuses mutable values like "latest"/"default".
+# 4. judge, 8 shards — with the PRE-MERGE wrapper (hazard R14 family, Sep 16 04:50): main's hardened
+#    run_csv_llm_judge_sharded.sh expects a judge_eval.py that echoes `workflow_row_id`; the deployed
+#    /volume/LLM_JUDGE (unchanged since Mar 2026, i.e. the judge behind the champion's recorded score)
+#    does not, so every shard "fails" AFTER scoring. The legacy wrapper is the exact protocol of the
+#    depth-2 / full-test / time-axis judge chains. Fresh OUT_DIR so the hardened run's raw files are
+#    not merged by accident.
 CSV="$GEN" OUTPUT=/volume/ECG_tokenizer/analysis/x1split_judge/judge_spec01v2_s3000.json \
-OUT_DIR=/volume/ECG_tokenizer/analysis/x1split_judge/spec01v2_judge_shards \
-SHARDS=8 MAX_PARALLEL=4 \
-PYTHON=/volume/ECG_tokenizer/.venv/bin/python \
-JUDGE_MODEL_ID=accounts/fireworks/models/minimax-m2p5 \
-JUDGE_DEPLOYMENT_ID=fireworks-serverless-minimax-m2p5-2026-09 \
-JUDGE_DECODING_ID=temp0-greedy-v1 \
-bash scripts/run_csv_llm_judge_sharded.sh
+OUT_DIR=/volume/ECG_tokenizer/analysis/x1split_judge/spec01v2_judge_shards_legacy \
+SHARDS=8 MAX_PARALLEL=4 bash scripts/run_csv_llm_judge_sharded_legacy.sh
 if [ -s /volume/ECG_tokenizer/analysis/x1split_judge/judge_spec01v2_s3000.json ]; then
   echo "[judge-chain] COMPLETE"
 else
