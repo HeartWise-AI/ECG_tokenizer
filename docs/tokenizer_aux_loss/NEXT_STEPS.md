@@ -196,6 +196,14 @@ python scripts/probe_axis_views.py --ckpt <tok.pt> --tag <TAG> --device 0 --n 10
   bridges. Bridge work buys text/fine-detail, not endpoints.
 - **R5 Small n.** ACS n=1,021 (357 pos); chamber n=20 in the judge sample; snapshot LVEF n=47 has
   swung 0.83–0.94 within single runs. Trust full-test numbers with CIs.
+- **R14 🔴 `main`'s `scripts/eval_judge_csv.py` is NOT a valid MedGemma judge generator.** It delegates
+  to `rlvr_eval_subset.generate_batched`, whose `build_prompt` is a different chat template from
+  training ("Question: … Respond concisely …", other system message) with hand-rolled left padding;
+  on the champion it turns clean August outputs into junk (row-identity 0.08) and on the spectral
+  model into empties. Every recorded judge number came from the pre-merge harness that drives
+  `ECGClinicalReportDataset` + `custom_collate_fn` (restored as `scripts/eval_judge_csv_trainprompt.py`,
+  row-identity 0.81 with the August CSV). Use only that for MedGemma; never compare CSVs from the two.
+
 - **R13 Mixed-prompt batches corrupt greedy decoding.** `generate_batched` left-pads prompts of
   different lengths; the spectral Stage-3 model returned **empty** outputs for 24.5 % of rows in
   batches of 16 mixed prompts and 0 % at batch 1 or with `--group_by_prompt` (Sep 16). The champion

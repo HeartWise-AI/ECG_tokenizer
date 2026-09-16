@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# DEPRECATED (Sep 16 2026, hazard R14): generates with main's rlvr-based harness = out-of-distribution
+# prompt template. Do not use for MedGemma judge comparisons. Kept only as provenance.
+exit 2
 # Judge chain for the CHAMPION (72g2pvq9) re-generated with --group_by_prompt, so the spectral-vs-champion
 # comparison is like-for-like (both grouped, same judge, same GT). The August champion CSV used mixed batches. Clone of run_depth2_judge_chain.sh
 # (the validated Sep-7 chain). ABSOLUTE paths throughout (hazard R8); waits on the ARTIFACT (R11);

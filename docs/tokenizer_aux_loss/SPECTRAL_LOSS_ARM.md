@@ -474,3 +474,40 @@ the decision pair is like-for-like (the recorded August champion number used mix
 may itself carry padding corruption short of empties); (3) padding sensitivity is a real
 generation-path defect (position ids / attention mask under left padding) to fix in the wrapper
 before any batched deployment — logged as **R13** in `NEXT_STEPS.md`.
+
+### 11.2 Correction to §11.1 — the corruption was the MERGED JUDGE HARNESS, not padding sensitivity (hazard R14, Sep 16 02:45 UTC)
+`main`'s `scripts/eval_judge_csv.py` (taken whole in the merge) delegates generation to
+`rlvr_eval_subset.generate_batched`, whose `build_prompt` is a **different chat template from
+training** (`"Question: … Respond concisely with the key finding or answer."`, a different system
+message) with hand-rolled left padding. The pre-merge `eval_judge_csv.py` — the protocol behind
+**every recorded judge number** — deliberately did not use it (its own docstring says so) and instead
+drove `ECGClinicalReportDataset` + `custom_collate_fn`, i.e. the exact training prompt. Evidence on
+the same 200 s3000 rows, champion checkpoint 72g2pvq9:
+
+| harness | clean outputs | row-identical to the August CSV |
+|---|---|---|
+| August CSV (pre-merge harness, batch 16) | 227 / 244 | — |
+| merged harness, batch 16 mixed prompts | 54 / 244 (123 junk-prefix, 52 off-task, 10 role-prefix) | **0.08** |
+| pre-merge harness restored (`eval_judge_csv_trainprompt.py`), batch 16 | 196 / 200 | **0.81** |
+
+So the "347 empty generations" (§11.1) were the merged harness's out-of-distribution prompt plus
+its padding, not a property of the spectral model; the spectral model merely fails *differently*
+(empties) than the champion (junk prefixes) under that harness. The residual 19 % non-identity vs
+August is the known greedy-decoding drift across the transformers upgrade (memory: "~7 % of greedy
+outputs change") plus GPU sharing. **Rule (R14): MedGemma judge generations must use the
+training-template harness; `scripts/eval_judge_csv.py` from main is not a valid generator for these
+models.** R13 (padding) stays as a real defect of `generate_batched`, but it is not on the judge path.
+
+**Deterministic, judge-free comparison on the same 200 interpretation rows, training-template
+harness, batch 16 (bootstrap 95 % CI, 2,000 resamples):**
+
+| model | HR found | HR MAE (bpm) | Normal/Borderline/Abnormal verdict acc | findings-set F1 |
+|---|---|---|---|---|
+| champion (72g2pvq9) | 1.00 | 0.99 | 0.81 | 0.41 (0.36–0.47) |
+| spectral (mrizl8a0) | 1.00 | 0.93 | 0.81 | 0.44 (0.38–0.49) |
+
+Indistinguishable on every measure, consistent with the matched Stage-1 metrics, the Stage-3
+training curves and the bridge probe: the spectral tokenizer neither helps nor hurts the generated
+report at this resolution. The s3000 judge under the corrected protocol (running) is the last word;
+the comparator is the champion's recorded August judge (same judge model, same GT hash `2e1659ac549c`).
+`chain_judge_champion_grouped.sh` is superseded and must not be used (OOD harness).
