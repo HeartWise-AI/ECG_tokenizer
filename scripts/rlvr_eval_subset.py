@@ -380,6 +380,10 @@ def validate_partial_resume_row(
         raise ValueError("generation is empty or records an error")
 
 
+EMPTY_GENERATION_ROWS: list = []
+EMPTY_GENERATION_MAX_FRACTION = 0.01
+
+
 def generate_batch_with_isolation(batch, generator):
     """Generate a batch, retry rows individually, and never publish error strings."""
     try:
@@ -397,10 +401,19 @@ def generate_batch_with_isolation(batch, generator):
         )
     clean = [str(output).strip() for output in outputs]
     for (idx, _), output in zip(batch, clean):
-        if not output or output.startswith("[ERROR:"):
+        if output.startswith("[ERROR:"):
             raise RuntimeError(
-                f"generation failed for row_idx={int(idx)}: empty or error output"
+                f"generation failed for row_idx={int(idx)}: error output {output[:400]!r}"
             )
+        if not output:
+            # An EMPTY generation is the model's actual output (immediate EOS), not a pipeline
+            # error: publish it as "" — the judge scores it as wrong, exactly as every historical
+            # comparator CSV was scored. A model that does this often is broken, so main() aborts
+            # if more than EMPTY_GENERATION_MAX_FRACTION of the subset comes back empty.
+            # (Sep 15 2026: the spectral Stage-3 model returned "" for one interpretation prompt
+            # and the previous hard-fail here blocked the whole judge run.)
+            EMPTY_GENERATION_ROWS.append(int(idx))
+            print(f"[eval] WARNING empty generation for row_idx={int(idx)} (published as empty)", flush=True)
     return clean
 
 
@@ -751,6 +764,14 @@ def main():
     missing = [i for i in range(len(sub)) if i not in generations_by_idx]
     if missing:
         raise SystemExit(f"Missing {len(missing)} generated rows; first missing idx={missing[0]}")
+    if len(EMPTY_GENERATION_ROWS) > max(1, int(EMPTY_GENERATION_MAX_FRACTION * len(sub))):
+        raise RuntimeError(
+            f"{len(EMPTY_GENERATION_ROWS)} of {len(sub)} generations came back EMPTY "
+            f"(rows {EMPTY_GENERATION_ROWS[:20]}...) — more than {EMPTY_GENERATION_MAX_FRACTION:.0%}; "
+            "the model is degenerate, refusing to publish"
+        )
+    if EMPTY_GENERATION_ROWS:
+        print(f"[eval] {len(EMPTY_GENERATION_ROWS)} empty generation(s) published as \"\": rows {EMPTY_GENERATION_ROWS}", flush=True)
     flush_partial(force=True)
     generations = [generations_by_idx[i] for i in range(len(sub))]
 
