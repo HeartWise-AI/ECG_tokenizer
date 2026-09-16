@@ -28,6 +28,7 @@ Aug-2026 hand-off brief that this file grew out of is preserved verbatim-in-subs
 | kept8 champion (softmax) | 0.6181 | 0.658 | 0.518 | 0.546 | 0.485 | 0.751 | 0.843 | 0.639 | 0.528 |
 | concat_linear (Step 1) | 0.6353 | 0.644 | 0.551 | 0.562 | 0.498 | 0.756 | 0.848 | 0.628 | 0.536 |
 | **time-axis (Step 3.2)** | **0.6598** | **0.686** | 0.560 | **0.610** | **0.527** | **0.772** | **0.858** | **0.656** | **0.541** |
+| spectral tokenizer λ=0.1 + time-axis bridge (Sep 16, corrected protocol; paired vs time-axis) | 0.584 vs 0.579 paired (+0.005, CI −0.007…+0.017) | 0.658 (R1c: −0.026 from one n=1 cat) | 0.561 (+0.002, CI ±0.03) | 0.617 | 0.559 | 0.781 | 0.850 | 0.634 | 0.482 |
 
 Time-axis wins **both weightings** and **11 of 13 categories**. `json_interpretation` is the only
 category still below production e4d (−0.048).

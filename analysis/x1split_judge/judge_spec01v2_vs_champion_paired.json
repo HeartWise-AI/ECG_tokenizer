@@ -1,0 +1,131 @@
+{
+ "paired_n": 2022,
+ "rows": [
+  {
+   "category": "ALL (example-weighted)",
+   "n": 2022,
+   "champion": 0.5794314535645272,
+   "spectral": 0.5844447748132058,
+   "delta": 0.005013321248678574,
+   "ci_lo": -0.0067405904568969615,
+   "ci_hi": 0.016626963328583048
+  },
+  {
+   "category": "json_interpretation",
+   "n": 576,
+   "champion": 0.5585965029761906,
+   "spectral": 0.5601651496362433,
+   "delta": 0.0015686466600529072,
+   "ci_lo": -0.02760901289682539,
+   "ci_hi": 0.031496251240079355
+  },
+  {
+   "category": "interpretation",
+   "n": 597,
+   "champion": 0.6066311782130457,
+   "spectral": 0.6136385401705626,
+   "delta": 0.007007361957516922,
+   "ci_lo": -0.009435044424649111,
+   "ci_hi": 0.023143992820688318
+  },
+  {
+   "category": "classification",
+   "n": 410,
+   "champion": 0.47487804878048784,
+   "spectral": 0.49609756097560975,
+   "delta": 0.021219512195121953,
+   "ci_lo": -0.0017073170731707278,
+   "ci_hi": 0.04463414634146342
+  },
+  {
+   "category": "lvef",
+   "n": 49,
+   "champion": 0.7346938775510204,
+   "spectral": 0.7142857142857143,
+   "delta": -0.02040816326530613,
+   "ci_lo": -0.07346938775510205,
+   "ci_hi": 0.03775510204081632
+  },
+  {
+   "category": "afib_risk",
+   "n": 5,
+   "champion": 0.4,
+   "spectral": 0.4,
+   "delta": 0.0,
+   "ci_lo": 0.0,
+   "ci_hi": 0.0
+  },
+  {
+   "category": "structural_heart_disease",
+   "n": 3,
+   "champion": 0.6666666666666666,
+   "spectral": 0.6666666666666666,
+   "delta": 0.0,
+   "ci_lo": 0.0,
+   "ci_hi": 0.0
+  },
+  {
+   "category": "acs_severity",
+   "n": 20,
+   "champion": 0.335,
+   "spectral": 0.31,
+   "delta": -0.025,
+   "ci_lo": -0.14500000000000002,
+   "ci_hi": 0.095
+  },
+  {
+   "category": "category_rhythm",
+   "n": 184,
+   "champion": 0.7222826086956522,
+   "spectral": 0.7220108695652175,
+   "delta": -0.00027173913043478375,
+   "ci_lo": -0.02092391304347826,
+   "ci_hi": 0.01983695652173913
+  },
+  {
+   "category": "category_conduction",
+   "n": 44,
+   "champion": 0.7590909090909093,
+   "spectral": 0.7022727272727273,
+   "delta": -0.05681818181818181,
+   "ci_lo": -0.13863636363636364,
+   "ci_hi": 0.013636363636363641
+  },
+  {
+   "category": "category_infarct_ischemia",
+   "n": 77,
+   "champion": 0.5623376623376622,
+   "spectral": 0.5753246753246752,
+   "delta": 0.01298701298701299,
+   "ci_lo": -0.05454545454545455,
+   "ci_hi": 0.07532467532467534
+  },
+  {
+   "category": "category_other",
+   "n": 34,
+   "champion": 0.6470588235294118,
+   "spectral": 0.6176470588235294,
+   "delta": -0.029411764705882353,
+   "ci_lo": -0.12352941176470589,
+   "ci_hi": 0.058823529411764705
+  },
+  {
+   "category": "category_chamber_enlargement",
+   "n": 10,
+   "champion": 0.73,
+   "spectral": 0.73,
+   "delta": 0.0,
+   "ci_lo": 0.0,
+   "ci_hi": 0.0
+  },
+  {
+   "category": "culprit_artery",
+   "n": 7,
+   "champion": 0.4857142857142857,
+   "spectral": 0.6142857142857142,
+   "delta": 0.12857142857142856,
+   "ci_lo": 0.0,
+   "ci_hi": 0.3
+  }
+ ]
+}

@@ -511,3 +511,56 @@ training curves and the bridge probe: the spectral tokenizer neither helps nor h
 report at this resolution. The s3000 judge under the corrected protocol (running) is the last word;
 the comparator is the champion's recorded August judge (same judge model, same GT hash `2e1659ac549c`).
 `chain_judge_champion_grouped.sh` is superseded and must not be used (OOD harness).
+
+## 12. VERDICT (Sep 16, 05:30 UTC) — the spectral tokenizer does not improve generated reports. REJECTED per the pre-registered rule.
+
+s3000 judge, corrected protocol: training-template harness (`eval_judge_csv_trainprompt.py`, batch 16,
+96 new tokens — identical to the champion's August generation), legacy sharded wrapper, same MiniMax
+judge (repo unchanged since Mar 2026), **GT hash `2e1659ac549c` = champion's**. Files:
+`analysis/x1split_judge/judge_spec01v2_s3000.json`, paired table
+`judge_spec01v2_vs_champion_paired.json`. Comparator: the champion's recorded August judge
+(`judge_timeaxis_s3000.json`, 72g2pvq9).
+
+**Text categories — paired per example** (same ECG + question; 5,000-resample bootstrap):
+
+| category | n paired | champion | spectral | paired Δ (95 % CI) |
+|---|---|---|---|---|
+| **json_interpretation (primary)** | 576 | 0.559 | 0.560 | **+0.002 (−0.028, +0.032)** |
+| interpretation | 597 | 0.607 | 0.614 | +0.007 (−0.009, +0.023) |
+| classification | 410 | 0.475 | 0.496 | +0.021 (−0.002, +0.045) |
+| rhythm | 184 | 0.722 | 0.722 | −0.000 (−0.021, +0.020) |
+| conduction | 44 | 0.759 | 0.702 | −0.057 (−0.139, +0.014) |
+| infarct/ischemia | 77 | 0.562 | 0.575 | +0.013 (−0.055, +0.075) |
+| **ALL, example-weighted** | 2,022 | 0.579 | 0.584 | **+0.005 (−0.007, +0.017)** |
+
+**Endpoints — unpaired, all rows** (endpoint rows share identical GT/answer text so per-row pairing
+is degenerate; two-sample bootstrap):
+
+| category | n | champion | spectral | Δ (95 % CI) |
+|---|---|---|---|---|
+| LVEF | 161 | 0.858 | 0.850 | −0.008 (−0.059, +0.042) |
+| AFib-5y | 188 | 0.772 | 0.781 | +0.009 (−0.073, +0.087) |
+| SHD | 183 | 0.656 | 0.634 | −0.022 (−0.120, +0.071) |
+| ACS severity | 61 | 0.541 | 0.482 | −0.059 (−0.200, +0.082) |
+
+Both weightings (R1c): example-weighted **+0.005** (tie); macro over the 9 categories with n ≥ 20
+**−0.010**; the summary-file macro over all 19 categories reads 0.658 vs 0.686 but −0.026 of that gap
+is one n = 1 category (`localization_t_wave` 1.0 → 0.5) — not evidence.
+
+**Decision.** The rule (NEXT_STEPS §2) accepts only on generated-output metrics, primary
+`json_interpretation`, with no endpoint regression. `json_interpretation` moved +0.002 with a CI
+of ±0.03; nothing else moved outside its CI; ACS is nominally −0.06 on n = 61. **Not accepted.
+Production stays `72g2pvq9`.** This is the same outcome as every prior representation win in this
+project (contrastive encoder, bridge aux heads, encoder unfreeze): a representation-level gain —
+here a large and reproducible one (R-peak error 0.49 → 0.30, band energy 0.20 → 0.61, on unseen
+data across five sources) — that the language model does not turn into better reports.
+
+**What the program established, positively:** (1) the objective, not capacity/resolution/depth/
+bit-rate, was the fidelity bottleneck, and a multi-scale spectral term with a decoder tail that
+can render it fixes it; (2) the fidelity of the codes is *not* what limits `json_interpretation` at
+this stage — the deficit vs production e4d (0.560 vs 0.608) lives elsewhere; (3) the bridge discards
+endpoint information the codes carry (§9), a concrete lever this experiment did not touch.
+
+**Still running:** the decoder-tail-only control's Stage-3 (`l1v2_cb8_timeaxis_retrain`, exact
+champion recipe, ~34 h) — judged the same way; it completes the two-candidate design and tests
+whether the tail fix alone (best frozen-code probe) transfers. No further spectral arms are planned.
