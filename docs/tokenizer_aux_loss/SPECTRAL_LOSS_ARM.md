@@ -409,3 +409,25 @@ in this document, on Notion, or in memory. The chain now waits for the Stage-3
 *process* to exit with a clean wandb finish line, aborts on a Traceback, and exports the judge
 repo's `.env` before judging. This is hazard R11 in a new costume: wait on the thing that means
 "finished", not on a file that can exist early.
+
+## 11. Sep 15–16 — both Stage-1 runs done, spectral Stage-3 done, control Stage-3 launched, judge chain re-armed
+
+- **Spectral Stage-3 (`mrizl8a0`) finished cleanly** Sep 15 12:15 UTC (227,324 micro-batches, 2 GPUs,
+  accum 24, effective batch 768; wall ≈ 67 h because another project's jobs shared the GPUs from
+  Sep 14). The corrected chain triggered on the *process exit* as designed, but the s3000 generation
+  aborted: main's `generate_batch_with_isolation` hard-failed on **one empty generation** (row 21,
+  an interpretation prompt the champion answers "Sinus rhythm (HR: 62.0 bpm);Inferior infarct. old").
+  An empty answer is the model's real output and is scored as wrong by the judge, exactly as every
+  historical comparator was scored, so `390eb3d` publishes empties as `""`, aborts only if > 1 % of
+  the subset is empty (a degenerate model), and reports the offending text for real `[ERROR:`
+  outputs. Chain relaunched Sep 16 00:40 UTC; its result is the decision gate.
+- **Control Stage-1 (`akqmggzi`, single-GPU matched recipe) finished 10/10** Sep 15 ~23:00 UTC:
+  final next-acc **0.911** (spectral 0.901, champion 0.898), R@5 0.795, tail@5 0.069, ETM acc 0.785.
+  Bridge probe on its epoch-10 checkpoint running (completes the three-way bridge comparison of §9).
+- **Control Stage-3 launched** Sep 16 00:05 UTC (`config/llm_finetuning/medgemma/l1v2_cb8_timeaxis_retrain.yaml`,
+  wandb pending) on **all three GPUs with the champion's exact accum-16 recipe** — 151,550 micro-batches,
+  the champion's own step count — so this candidate reaches the judge with zero recipe deviation.
+  ≈ 38–45 h.
+- Also fixed on the way: a duplicated `token_axis` kwarg the merge left in `probe_bridge.py`
+  (`ast.parse` does not catch repeated keywords; `py_compile` does — every merged `.py` now
+  compile-checked, 0 failures).
