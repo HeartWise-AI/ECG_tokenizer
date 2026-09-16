@@ -33,8 +33,10 @@ if [ ! -s "$GEN" ]; then
   PYTHONPATH=/volume/ECG_tokenizer .venv/bin/python scripts/eval_judge_csv.py \
     --checkpoint "$CK" \
     --subset_parquet /volume/ECG_tokenizer/analysis/x1split_judge/eval_subset_s3000.parquet \
-    --output_csv "$GEN" --device cuda:0 --batch_size 16 \
+    --output_csv "$GEN" --device cuda:0 --batch_size 16 --group_by_prompt \
     || { echo "[judge-chain] GENERATION FAILED"; exit 1; }
+  # --group_by_prompt (hazard R13, Sep 16): mixed-prompt batches corrupt greedy decoding through
+  # left-padding; the spectral model returned "" for 49/200 rows batched, 0/200 grouped or at bs=1.
   echo "[judge-chain] generation done"
 fi
 
