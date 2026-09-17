@@ -564,3 +564,45 @@ endpoint information the codes carry (§9), a concrete lever this experiment did
 **Still running:** the decoder-tail-only control's Stage-3 (`l1v2_cb8_timeaxis_retrain`, exact
 champion recipe, ~34 h) — judged the same way; it completes the two-candidate design and tests
 whether the tail fix alone (best frozen-code probe) transfers. No further spectral arms are planned.
+
+## 13. Control verdict (Sep 17, 21:00 UTC) — the decoder-tail-only tokenizer ties the champion too. PROGRAM CLOSED.
+
+Control Stage-3 (`hz853gf7`, exact champion recipe: 3 GPUs, accum 16, 151,550 micro-batches) finished
+cleanly; judged under the identical corrected protocol (training-template harness, legacy wrapper,
+GT hash `2e1659ac549c`). Files: `judge_l1v2_s3000.json`, `judge_l1v2_vs_champion_paired.json`.
+
+| paired category (ECG + question) | n | champion | control | Δ (95 % CI) |
+|---|---|---|---|---|
+| **json_interpretation (primary)** | 576 | 0.559 | 0.568 | **+0.009 (−0.021, +0.039)** |
+| interpretation | 599 | 0.607 | 0.612 | +0.005 (−0.010, +0.020) |
+| classification | 412 | 0.470 | 0.486 | +0.017 (−0.007, +0.040) |
+| rhythm | 183 | 0.709 | 0.722 | +0.013 (−0.011, +0.037) |
+| **conduction** | 44 | 0.770 | 0.668 | **−0.102 (−0.198, −0.007)** |
+| infarct / ischemia | 81 | 0.558 | 0.553 | −0.005 (−0.065, +0.057) |
+| ALL, example-weighted | 2,031 | 0.578 | 0.584 | +0.006 (−0.005, +0.018) |
+
+Endpoints (unpaired, all rows): LVEF 0.853 vs 0.858, AFib 0.756 vs 0.772, SHD 0.617 vs 0.656, ACS
+0.505 vs 0.541 — every CI crosses zero; conduction unpaired 0.812 vs 0.871 (−0.059, CI −0.145…+0.023).
+Control vs spectral, paired: +0.001 overall, +0.008 json, all within CI.
+
+**Three-way, all 3,000 rows, example-weighted: champion 0.6598 · spectral 0.6630 · control 0.6598.
+Macro over categories with n ≥ 20: 0.707 · 0.697 · 0.695.** Three models, one score.
+
+**Decision.** Not accepted: no primary improvement, and the only category outside its CI is a
+conduction *regression*. **Production stays `72g2pvq9`.** Both tokenizer candidates of this program
+— the one that wins reconstruction fidelity by a wide margin and the one that wins the frozen-code
+probe — produce reports the judge cannot distinguish from the champion's. The tokenizer's code
+fidelity and its linear-probe content are, at this stage of the pipeline, not what the language
+model's report quality depends on.
+
+**What this program leaves behind:** a fixed reconstruction objective and decoder tail (real,
+reproducible, cross-source); the finding that the bridge discards ~0.05 AUROC of endpoint content
+(§9) — the one measured, untouched lever; three evaluation-pipeline hazards found and closed
+(R12 test-label contamination, R13/R14 generation harness, R14b judge wrapper); a hardened, merged
+codebase with 389 passing tests; and a clean negative result that closes "make the tokenizer
+better" as the route to `json_interpretation` — the 0.560 vs 0.608 gap to production e4d lives in
+the bridge/LLM/data stages, not the codes.
+
+**Next (not launched from this program): (a) the R12-clean `x1_split` retrain so the endpoint probes
+in `REPRODUCE.md`/Notion can be re-quoted honestly; (b) the bridge's endpoint-information loss
+(§9) as a Stage-1 objective question; (c) the LLM-side `json_interpretation` gap.**
