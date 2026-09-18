@@ -629,3 +629,115 @@ the "held-out" fidelity rows were not inflated either. Consequence: hazard R12 s
 defect and stays fixed, but the historical endpoint AUROCs (R4's "codes cap at LVEF 0.85 / AFib
 0.78", the aux-loss program tables, the Notion tables) are **not materially wrong** and need a
 footnote, not a retraction. The §6/§7 relative comparisons were already unaffected.
+
+## 14. Tier 1 next-step experiments (Sep 18) — the bridge readout, the JSON readout, and Step C.1
+
+Three cheap experiments proposed after the program closed (§13), run Sep 18 on the frozen champion
+stack. All three are *readout* questions: none retrains a tokenizer or a bridge.
+
+### 14.1 JSON readout — the champion's json_interpretation score was a truncation artifact
+
+`json_interpretation` is 578 of the 3,000 s3000 rows (weight 0.25 in the fixed-weight headline). The
+recorded protocol generates every row with `max_new_tokens 96` (Aug 22 harness default) and the
+judge for this category is the **deterministic** `JSONInterpretationJudge` (no LLM call): a
+prediction that does not parse as a JSON object scores **0.0**.
+
+Diagnosis on the champion's recorded generations (`timeaxis_s3000_generations.csv`, 578 rows):
+
+| | value |
+|---|---|
+| strict-parse rate, ground truth | 1.000 |
+| strict-parse rate, champion generation | 0.723 |
+| generations at the 96-token cap (≥ 95 tokens) | 28.7 % |
+| parse-failing rows that are at the cap | **95 %** |
+| parse-passing rows at the cap | 3.3 % |
+| ground-truth JSON longer than 96 tokens | 20.8 % (max 205) |
+| recorded per-row score = 0 | 27.7 % |
+
+So 27.7 % of the JSON rows score zero because the answer was cut mid-string, not because the model
+was wrong; the ground truth itself does not fit in 96 tokens one time in five. Every arm ever judged
+under this protocol (e4d, x1_split, time-axis, spec01v2, l1v2) carried the same handicap, so the
+§12/§13 *relative* verdicts are unaffected, but the absolute json score (0.56) is not the model's.
+
+Three arms on the frozen champion 72g2pvq9, scored with the judge repo's own `JSONInterpretationJudge`
+in-process (`scripts/judge_json_local.py`; the in-process scorer reproduces the recorded 578 per-row
+scores exactly, max |Δ| = 0.0000, so the pairing is against the recorded judge and no re-judge noise
+enters), paired bootstrap over the 578 rows:
+
+| arm | what changes | parse rate | mean score | Δ vs recorded (95 % CI) | zero-score share |
+|---|---|---|---|---|---|
+| recorded champion (96 tokens) | — | 0.723 | 0.560 | — | 27.7 % |
+| **B. deterministic repair** of the recorded outputs (close open string / brackets, drop dangling pair) | post-processing only, no regeneration | 1.000 | **0.680** | **+0.120 (0.103 – 0.137)** | 0.2 % |
+| A. regenerate at 256 tokens | decoding cap | 0.946 | **0.726** | **+0.166 (0.140 – 0.194)** | 5.0 % |
+| C. regenerate at 256 tokens + `force_json` (decoder's own `JsonMustCloseProcessor`: EOS masked while braces are unbalanced) | decoding cap + constraint | 0.946 | 0.726 | +0.166 (identical to A) | 5.0 % |
+
+Arm B alone lifts the category by +0.12 with the CI far from zero, and it is free at inference. The
+decoder already ships a task-aware `json` decoding profile (196 tokens, `force_json=True`,
+`models/decoder/medgemma_decoder.py` `_decoding_profile`) that the judge harness bypasses by passing
+an explicit 96-token cap and `force_json=False`; arms A/C test whether letting the model finish beats
+repairing what it was cut off from.
+
+**A wins.** Regenerating at 256 tokens (greedy, otherwise identical) drops the raw-parse failure rate
+from 27.7 % to 5.4 % and lifts the paired score **+0.166 (95 % CI 0.140–0.194)** — the largest of the
+three arms, about 40 % more than post-hoc repair (arm B, +0.120) recovered from the same 96-token
+outputs. **Arms A and C are byte-identical** (same MD5): with 256 tokens of headroom the model closes
+its own JSON before proposing EOS on every row but one at the cap (99.7 % finish under 250 tokens), so
+the `force_json` constraint never had an unbalanced-brace EOS to block — it is provably a no-op at this
+budget, not a null result. Of arm A's remaining 5.0 % zero-score rows, 96.8 % are genuine model errors
+(duplicate/malformed keys) rather than truncation (only 0.3 % of all 578 rows are still at the 256
+cap). **Conclusion: the fix is a one-line decoding-cap change** (96 → ≥256 tokens for
+`json_interpretation`, or route through the decoder's existing `json` profile), not a repair
+post-process and not constrained decoding. This is a readout fix only — no retraining, and it applies
+identically to every model in this program (all were judged under the same 96-token protocol, so the
+§12/§13 relative verdicts are still valid; only the absolute json number for every arm was
+undercounted by roughly this margin).
+
+### 14.2 Bridge readout — the 32 query tokens the LLM reads carry no more endpoint information than the pooled bridge; the loss happens in the bridge, identically for all three tokenizers
+
+§9 measured the bridge on its *pooled* output (ETC mean). What MedGemma actually sees is the 32
+Q-Former query tokens. `probe_bridge.py --repr query32_meanmax` (mean ‖ max over the 32 tokens,
+1536-d, same patient-grouped 10,000-ECG sample, same ridge probe, seed 0) for the three Stage-1
+bridges. AUROC with 95 % bootstrap CI:
+
+| tokenizer | representation | 62-label macro | LVEF ≤ 40 | AFib-5y | SHD | ACS acute |
+|---|---|---|---|---|---|---|
+| champion x1_split | codes (8 quantizers, frozen) | 0.865 | 0.85 (0.81–0.88) | 0.78 (0.75–0.81) | 0.69 (0.66–0.73) | 0.83 (0.77–0.88) |
+| champion x1_split | pooled bridge (ETC mean, 768-d) | 0.879 | 0.79 (0.74–0.83) | 0.73 (0.70–0.76) | 0.66 (0.63–0.70) | 0.84 (0.79–0.89) |
+| champion x1_split | **32 query tokens the LLM reads** (mean‖max, 1536-d) | 0.864 | 0.79 (0.75–0.83) | 0.70 (0.66–0.73) | 0.64 (0.61–0.68) | 0.86 (0.81–0.90) |
+| spec01v2 | codes (8 quantizers, frozen) | 0.867 | 0.87 (0.85–0.90) | 0.77 (0.74–0.80) | 0.71 (0.67–0.74) | 0.82 (0.77–0.87) |
+| spec01v2 | pooled bridge (ETC mean, 768-d) | 0.887 | 0.82 (0.78–0.86) | 0.73 (0.70–0.76) | 0.66 (0.63–0.69) | 0.84 (0.78–0.89) |
+| spec01v2 | **32 query tokens the LLM reads** (mean‖max, 1536-d) | 0.872 | 0.82 (0.78–0.85) | 0.71 (0.67–0.74) | 0.66 (0.63–0.69) | 0.81 (0.75–0.86) |
+| l1v2 (tail-only control) | codes (8 quantizers, frozen) | 0.879 | 0.85 (0.81–0.88) | 0.77 (0.74–0.80) | 0.71 (0.67–0.74) | 0.84 (0.79–0.89) |
+| l1v2 (tail-only control) | pooled bridge (ETC mean, 768-d) | 0.883 | 0.80 (0.76–0.84) | 0.72 (0.69–0.76) | 0.67 (0.63–0.70) | 0.86 (0.81–0.90) |
+| l1v2 (tail-only control) | **32 query tokens the LLM reads** (mean‖max, 1536-d) | 0.870 | 0.79 (0.75–0.82) | 0.68 (0.64–0.71) | 0.64 (0.60–0.68) | 0.84 (0.79–0.88) |
+
+Reading (identical pattern for all three tokenizers, so this is a property of the bridge recipe, not
+of any tokenizer):
+
+- **Codes → pooled bridge** loses **LVEF ≤ 40 −0.05 to −0.06** and **AFib-5y −0.05** (AFib CIs
+  disjoint for all three; LVEF CIs disjoint for spec01v2, overlapping by 0.02 for the other two),
+  while the 62-label diagnostic macro *rises* (+0.01) and ACS is flat.
+- **Pooled bridge → 32 query tokens** loses nothing further on LVEF and a further **−0.02 to −0.04
+  on AFib / SHD** (inside the CIs). The macro drops back to the codes' level.
+- So the endpoint information the champion cannot express in text (LVEF 0.85 → 0.79, AFib
+  0.78 → 0.70 at the LLM's input) is **already gone at the bridge's pooled output**; the query
+  tokens are not a second bottleneck. The bridge is trained on report text only (Stage-1 next-token
+  objective), and report text does not encode LVEF / 5-year AFib, so the Q-Former learns to keep
+  what the reports name (diagnostic labels: macro up) and discard what they do not.
+- This makes the July finding (`e4d aux bridge heads`: aux BCE heads on the pooled Q-Former vector)
+  the right lever again, now with a clean measurement to gate it: a bridge whose *query tokens*
+  probe at the codes' LVEF 0.85 / AFib 0.78. Tokenizer-side work (this whole program) cannot move
+  this number — all three tokenizers land at the same place after the bridge.
+
+Artifacts: `analysis/tokenizer_probe/probe_QUERY32_{CHAMPION,SPEC01V2,L1V2}.json`,
+`logs/probe_query32_*.log`.
+
+### 14.3 Step C.1 (q64) — Stage-1 was finished on Aug 25 and never taken to Stage-3
+
+`jzzwnanq` (config identical to the champion's Stage-1 except `num_query_tokens 64`): 10/10 epochs,
+next-token acc 0.891, R@5 0.776, tail@5 0.077. No Stage-3 was ever launched on it. Launched Sep 18:
+`config/llm_finetuning/medgemma/q64_x1split_cb8_timeaxis_retrain.yaml` (champion recipe, three
+changes: Stage-1 path, `num_query_tokens 64`, accum 24 on 2 GPUs = effective batch 768), wandb
+**gfmrrw6d**, GPUs 0,1. Judge vs 72g2pvq9 on s3000 with the training-template harness when it lands
+(~2 days), and — given §14.1 — the json category should be compared under *both* the recorded
+96-token protocol and the repaired/256-token protocol.

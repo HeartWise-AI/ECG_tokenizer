@@ -66,6 +66,7 @@ def main() -> None:
     ap.add_argument("--batch_size", type=int, default=16)
     ap.add_argument("--max_new_tokens", type=int, default=96)
     ap.add_argument("--num_workers", type=int, default=8)
+    ap.add_argument("--force_json", action="store_true", help="enable the decoder's JsonMustCloseProcessor (EOS blocked while braces are unbalanced), min_tokens_guard 16 — the decoder's own json profile")
     args = ap.parse_args()
 
     ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
@@ -89,6 +90,8 @@ def main() -> None:
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     gen_kwargs = _build_generation_kwargs(cfg, tokenizer, args.max_new_tokens)
+    if args.force_json:
+        gen_kwargs["force_json"] = True; gen_kwargs["min_tokens_guard"] = 16
     print(f"[eval] generation kwargs: {gen_kwargs}")
 
     dataset = ECGClinicalReportDataset(
