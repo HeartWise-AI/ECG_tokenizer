@@ -606,3 +606,26 @@ the bridge/LLM/data stages, not the codes.
 **Next (not launched from this program): (a) the R12-clean `x1_split` retrain so the endpoint probes
 in `REPRODUCE.md`/Notion can be re-quoted honestly; (b) the bridge's endpoint-information loss
 (§9) as a Stage-1 objective question; (c) the LLM-side `json_interpretation` gap.**
+
+### 10.1a R12 contamination — effect measured: ≈ 0 (Sep 18, 00:47 UTC)
+`x1_split_clean` (wandb `y5kfb18q`): the exact production recipe (2 ranks × 32, endp_weight 1.0,
+sem_codebooks 2) with the 5,000 held-out ECGs **excluded** (`split_filter=train`, seed 42),
+31,155 steps. Same probe harness, same 10,000-ECG patient-grouped sample (whose MHI half the
+tokenizer has now never seen):
+
+| | contaminated x1_split | **clean x1_split** |
+|---|---|---|
+| 62-label macro | 0.865 | 0.867 |
+| LVEF ≤ 40 | 0.85 | 0.84 (0.81–0.88) |
+| AFib-5y | 0.78 | 0.76 (0.73–0.79) |
+| SHD | 0.69 | 0.70 (0.67–0.73) |
+| ACS acute | 0.83 | 0.86 (0.80–0.90) |
+| axis L / R | 0.85 / 0.92 | 0.84 / 0.92 |
+| fidelity, dec_z8 manifest: windowed R-amp / bias / 15–40 rel | 0.486 / −0.461 / 0.813 | 0.494 / −0.464 / 0.829 |
+
+Every difference is inside the seed noise measured in §7.2 (±0.01–0.03 on endpoints, ±0.001 on
+macro). **The endpoint heads did not memorise the test labels in a way that inflated the probe**, and
+the "held-out" fidelity rows were not inflated either. Consequence: hazard R12 stands as a design
+defect and stays fixed, but the historical endpoint AUROCs (R4's "codes cap at LVEF 0.85 / AFib
+0.78", the aux-loss program tables, the Notion tables) are **not materially wrong** and need a
+footnote, not a retraction. The §6/§7 relative comparisons were already unaffected.
