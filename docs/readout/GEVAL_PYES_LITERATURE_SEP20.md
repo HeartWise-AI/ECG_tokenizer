@@ -1,4 +1,4 @@
-# Yes/No-probability scoring for generative models ("JEV" = G-Eval) — literature + repo audit, Sep 20 2026
+# Yes/No-probability scoring for generative models (NB: "JEV" was Jev, TypeSafe — see JEV_SYSTEM_ONE_SEP20.md; G-Eval was a wrong first guess) — literature + repo audit, Sep 20 2026
 
 Three Fable 5.1 agents (arXiv method hunt; medical/ECG applications; repo audit). Only verified items kept.
 
