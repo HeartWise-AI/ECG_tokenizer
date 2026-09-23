@@ -25,7 +25,9 @@ if grep -qE "Traceback|CUDA out of memory" "$S3LOG"; then
   echo "[judge-chain-q64] Stage-3 log contains a Traceback — ABORT"; exit 1
 fi
 # the run dir is timestamped at launch (Sep 18); pick the newest best_model.pt under a q64 run dir
-CK=$(find "$RUNROOT" -path "*q64*" -name best_model.pt -printf "%T@ %p\n" 2>/dev/null | sort -rn | head -1 | cut -d" " -f2-)
+# Run dirs are named <wandb_id>_<timestamp>, NOT after the config (hazard R15: the old "*q64*" glob
+# matched nothing and the chain aborted Sep 21 with a finished checkpoint sitting on disk).
+CK=${CK:-$(find "$RUNROOT" -path "*gfmrrw6d_*" -name best_model.pt -printf "%T@ %p\n" 2>/dev/null | sort -rn | head -1 | cut -d" " -f2-)}
 [ -n "$CK" ] || { echo "[judge-chain-q64] no q64 best_model.pt found — ABORT"; exit 1; }
 echo "[judge-chain-q64] checkpoint $CK ($(date -u))"
 
