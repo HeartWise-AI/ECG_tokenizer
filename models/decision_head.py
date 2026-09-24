@@ -100,6 +100,40 @@ def extract_rows(model, tok, ecgs: torch.Tensor, rows: list[tuple[int, list[int]
     return hd, ho
 
 
+@torch.no_grad()
+def extract_rows_multi(model, tok, ecgs: torch.Tensor, rows, device: str, layers=(-1,), check: bool = True):
+    """Like extract_rows, for several layers at once, plus the mean of the ECG-token hidden states at each layer
+    (question-independent: ECG tokens precede the question in a causal model). hidden_states[i] is the residual stream
+    after block i (0 = embeddings); -1 is the final, normed layer.
+    Returns hd [R,nL,d], ho list of [K_r,nL,d], pool [R,nL,d] (fp32)."""
+    ecgs = ecgs.to(device=device, dtype=torch.float32)
+    quantized, indices, _ = model.quantizer(model.encoder(ecgs))
+    codes = model._extract_primary_codes(indices, model.num_codebooks_kept, model.codebook_offset)
+    dec = model.decoder
+    e_idx = torch.tensor([r[0] for r in rows], device=device)
+    L = max(len(r[1]) for r in rows); pad = tok.pad_token_id or 0
+    ids = torch.full((len(rows), L), pad, dtype=torch.long); mask = torch.zeros((len(rows), L), dtype=torch.long)
+    for i, r in enumerate(rows):
+        ids[i, : len(r[1])] = torch.tensor(r[1]); mask[i, : len(r[1])] = 1
+    embeds, attn, prefix = dec._prepare_inputs_for_generation(ids.to(device), mask.to(device), quantized[e_idx], codes[e_idx], detach_soft_prompts=True)
+    assert prefix == 0, "ECG injection fell back to a soft prefix"
+    n_ecg = embeds.size(1) - L
+    img_id = tok.convert_tokens_to_ids("<start_of_image>")
+    img_pos = [r[1].index(img_id) for r in rows]
+    shift = lambda i, p: p + n_ecg if p > img_pos[i] else p
+    if check:
+        emb = dec.llm_model.get_input_embeddings()
+        for i, r in enumerate(rows[:4]):
+            for p in r[2] + [r[3]]:
+                assert torch.equal(embeds[i, shift(i, p)], emb(torch.tensor([r[1][p]], device=device))[0].to(embeds.dtype)), "position map broken"
+    hs = dec.llm_model(inputs_embeds=embeds, attention_mask=attn, output_hidden_states=True, logits_to_keep=1, return_dict=True).hidden_states
+    H = torch.stack([hs[l] for l in layers], 2).float()          # [R, T, nL, d]
+    hd = torch.stack([H[i, shift(i, r[3])] for i, r in enumerate(rows)])
+    ho = [H[i, [shift(i, p) for p in r[2]]] for i, r in enumerate(rows)]
+    pool = torch.stack([H[i, img_pos[i] + 1: img_pos[i] + 1 + n_ecg].mean(0) for i in range(len(rows))])
+    return hd, ho, pool
+
+
 def pad_options(h_opts: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
     K = max(x.size(0) for x in h_opts)
     out = torch.zeros(len(h_opts), K, h_opts[0].size(-1), dtype=h_opts[0].dtype, device=h_opts[0].device)

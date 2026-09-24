@@ -181,3 +181,48 @@ def build_p0_splits(seed: int = 0, n_random: int = 12000, n_per_endpoint: int = 
     tp = te.iloc[np.sort(np.random.default_rng(seed + 1).choice(len(te), n_test_patterns, replace=False))].reset_index(drop=True)
     out["test_patterns"] = records_for(tp, patterns, n_pattern_q=0, max_pos=0, rng=None, all_patterns=True, endpoints=False)
     return out
+
+
+def question_variant(qid: str, canonical_label: int, wording: int, reverse: bool) -> Question:
+    """Fixed paraphrase index + optional reversed option order (robustness evaluation; Score levels also reverse, which
+    tests order sensitivity of the ordinal readout too)."""
+    if qid.startswith("pat:"):
+        qtype, instr, options = "noul", PATTERN_TEMPLATES[wording % len(PATTERN_TEMPLATES)].format(x=qid[4:]), NOUL
+    else:
+        qtype, instrs, options = ENDPOINT_QUESTIONS[qid]; instr = instrs[wording % len(instrs)]
+    perm = list(range(len(options)))[::-1] if reverse else list(range(len(options)))
+    return Question(qid, qtype, instr, [options[i] for i in perm], perm.index(canonical_label), perm)
+
+
+def build_robust_split(calib_recs: list[dict]) -> list[dict]:
+    """dev_robust: the dev (calib) endpoint questions under 3 extra views -- (wording 1, canonical order),
+    (wording 0, reversed), (wording 1, reversed). The original view is the dev split itself."""
+    out = []
+    for r in calib_recs:
+        qs = [q for q in r["questions"] if not q.qid.startswith("pat:")]
+        if not qs: continue
+        vq = [question_variant(q.qid, q.perm[q.label], w, rev) for q in qs for (w, rev) in [(1, False), (0, True), (1, True)]]
+        out.append({"path": r["path"], "pid": r["pid"], "questions": vq})
+    return out
+
+
+def build_full_splits(exclude_pids: set, seed: int = 1, n_pattern_ecgs: int = 10000, n_pat_q_endpoint: int = 2) -> dict[str, list[dict]]:
+    """Day-2 data: EVERY endpoint-labelled train-pool ECG (all its endpoint questions + a few pattern questions), and all
+    77 patterns on `n_pattern_ecgs` random train-pool ECGs. Patients in `exclude_pids` (dev/calib) and every test
+    patient are removed. Training wording/order randomised."""
+    rng = np.random.default_rng(seed)
+    patterns = pattern_labels()
+    tr, te = load_ecg_table(TRAIN_PARQUET, patterns), load_ecg_table(TEST_PARQUET, patterns)
+    tr = tr[tr["new_PatientID"].notna()].reset_index(drop=True)
+    tr = tr[patient_disjoint_mask(tr["new_PatientID"], te["new_PatientID"]).to_numpy()].reset_index(drop=True)
+    pid = normalize_patient_ids(tr["new_PatientID"], source="train pool")
+    ex = {int(float(p)) for p in exclude_pids}
+    tr = tr[~pid.isin(ex).to_numpy()].reset_index(drop=True)
+    ep = tr[tr[["deepecho_Visually_Estimated_EF", "echonext_shd_binary", "afib_label_5y", "acs_condition_is_acute"]].notna().any(axis=1)].reset_index(drop=True)
+    out = {"full_endpoints": records_for(ep, patterns, n_pattern_q=n_pat_q_endpoint, max_pos=1, rng=rng)}
+    pp = tr.iloc[np.sort(rng.choice(len(tr), n_pattern_ecgs, replace=False))].reset_index(drop=True)
+    recs = records_for(pp, patterns, n_pattern_q=0, max_pos=0, rng=None, all_patterns=True, endpoints=False)
+    for r in recs:   # randomise wording/order for training
+        r["questions"] = [make_question(q.qid, q.perm[q.label], rng) for q in r["questions"]]
+    out["full_patterns"] = recs
+    return out
