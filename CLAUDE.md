@@ -76,3 +76,9 @@ Key components:
 - Configured via `CUDA_VISIBLE_DEVICES` or `--selected_gpus`
 - Checkpoint management with resume capability
 - Weights & Biases integration for experiment tracking
+
+## HeartWise lab rules and skills
+
+Read and follow AGENTS.md (managed HeartWise rules and Notion skills, including `heartwise-dataset-update`):
+
+@AGENTS.md
