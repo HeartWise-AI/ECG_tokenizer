@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-21 16:45 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-21 18:03 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -25,14 +25,31 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 - Sweep done 2026-12-21: diagnosis + five literature notes + ranked plan in `experiments/literature/2026-12-21/`
   (`SYNTHESIS.md` is the entry point). Notion mirror: see section 9.
-- Nothing trained, no GPU job started by this session.
-- Next step: experiment 1 of the plan (decoding and readout fixes on the frozen published model), then the
-  screens of experiments 2 and 3. All three wait for a GPU and for a validation set.
+- Experiment 1 (decoding and readout fixes on the frozen published model) is pre-registered, coded, smoke-tested
+  on CPU and **queued**: it starts by itself on the first free card among GPUs 1 to 3 (section 3).
+- Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
+  format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
+- Experiment 2 data (training pairs regenerated in the benchmark's format) is being built on CPU (section 3).
+- Nothing trained yet. No model output has been scored yet.
 
 ## 3. Running now
 
-Nothing from this campaign. Server state at 2026-12-21 16:25 ET: GPU 0 reserved for DeepCORO (10 GB used),
-GPU 2 runs DeepCORO integrated v23 (PID 1301515), GPUs 1 and 3 at 100% (other users).
+| What | Where | How to look | Ends with |
+|---|---|---|---|
+| Experiment 1 queue: waits for a free GPU among 1, 2, 3 (never 0), then smoke + reference check, evaluation set (arms A0, A1, readouts), fitting set | tmux `e1_queue` on this server | `tail -f /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_queue.log` | `E1_ALL_DONE`, then `GPU_JOB_DONE rc=0` |
+| Experiment 2 data: benchmark-format answers for every ECG of the current training file | tmux `e2_data` (CPU) | `.../hillclimb_benchfmt/runs/train_benchfmt_build.log` | `E2_DATA_DONE` |
+
+Started 2026-12-21 17:50 ET. A card counts as free below 1,500 MiB and 10% utilisation on three looks one
+minute apart. One card, about 10 GB, an estimated 4 to 14 hours for about 50,000 generations (estimate; the
+log prints seconds per generation). The run resumes where it stopped if it is relaunched with the same command:
+`bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e1_launch.sh`.
+
+After `E1_ALL_DONE`: score with
+`source /volume/DeepECG-Bench/.venv/bin/activate && python scripts/hillclimb/e1_score.py --run-dir /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh --out experiments/hillclimb/results/E1`,
+apply the decision rules of the pre-registration as written, log the result here and on Notion.
+
+Server state at 2026-12-21 18:03 ET: GPU 0 44 GB used (reserved for DeepCORO; also two `str_pipeline` jobs), GPU 1 43 GB,
+GPU 2 25 GB (DeepCORO integrated v23, PID 1301515), GPU 3 41 GB.
 
 ## 4. Results
 
@@ -44,6 +61,8 @@ No new model. Baselines and the diagnosis numbers: `experiments/literature/2026-
 |---|---|---|
 | 2026-12-21 | Work on the readout path (prompt, answer format, decoding), not the tokenizer or the LLM size | Classifier on the same tokenizer: label macro-F1 0.54 vs 0.28 for the text; tokenizer and 27B runs tied in 2026 |
 | 2026-12-21 | Select on a training-side validation set in benchmark format, not on the internal test parquet | The MHI half of that parquet overlaps the benchmark; MHI validation split (149,177 ECGs) is not in the LLM training pool |
+| 2026-12-21 | Fit thresholds and calibrations on a patient-disjoint half of the validation split, not on training ECGs (Claude; **Robert to confirm or revert**, recorded in the pre-registration) | The model was trained on the training-split ECGs, so its scores on them do not represent unseen patients |
+| 2026-12-21 | Run the published model with transformers 5.10.0 (the DeepECG_Docker pin) on the system torch | transformers 5.17 refuses embedding inputs for Gemma; with 5.10.0, 6 of 6 stored answers of the checkpoint were reproduced exactly on CPU |
 
 ## 6. Audits
 
@@ -58,8 +77,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
-| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); waits for a GPU and the validation set |
-| 2 | Train on the benchmark's answer format | data on CPU, screen 1.5 | not started |
+| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **queued**, starts on the first free GPU |
+| 2 | Train on the benchmark's answer format | data on CPU, screen 1.5 | training data being built; pre-registration to write once experiment 1 fixes the decoding settings |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
@@ -75,7 +94,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | May Yes/No outcome answers come from the calibrated log-probability? | Open since NEXT STEPS step A | 2026-12-21 |
 | Where are `72g2pvq9`, `6aeuhpxo`, the `x1_split` tokenizer and the September scripts (commit `a6e0a42`)? | Not on this server or the NAS; otherwise the campaign starts from `e4dw86nh` | 2026-12-21 |
 | Tell Rohan that the JSON scorer matches label names exactly? | Affects the paper's JSON track for every model | 2026-12-21 |
-| Who builds the validation set in benchmark format (needs the outcome-label derivation used for the test set)? | Dataset creation, Rohan's pipeline | 2026-12-21 |
+| Confirm or revert: thresholds fitted on the second half of the validation split instead of training ECGs (experiment 1) | Changes a pre-registered data choice | 2026-12-21 |
 
 ## 9. Paths and identifiers
 
@@ -85,6 +104,15 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
   outputs and scores; aggregates only may be read). Code: `/volume/DeepECG-Bench` (HeartWise-AI/DeepECG-Bench).
 - Training data: `/media/data1/datasets/ECG_Tokenizer/combined_train_qa_m5000k_h5000k_weighted.parquet`
   (7,274,356 pairs, old label spelling); pools under `/media/data1/datasets/ECG_Tokenizer/parquets/`.
+- Hill-climb sets in the benchmark's answer format: `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/`
+  (README there; owner-only). `mhi_val_eval_benchfmt_qa_v1.parquet` (4,351 ECGs, 22,558 questions, sha256
+  `6afec6c2d6fc…`) for selection; `mhi_val_fit_benchfmt_qa_v1.parquet` (4,457 ECGs, 23,211 questions, sha256
+  `019bde46d3ab…`) for thresholds; full hashes in the README and the pre-registration; runs under `runs/`.
+- Code of the campaign: `scripts/hillclimb/` (`build_benchfmt_cohort.py`, `e1_decoding_readout.py`,
+  `e1_score.py`, `run_when_gpu_free.sh`, `e1_launch.sh`). Environment: `/volume/ECG_tokenizer/.venv-hillclimb`
+  (system torch 2.14 + transformers 5.10.0, peft 0.19.1, vector-quantize-pytorch 1.24.2; not in git).
+- MedGemma-4B base weights: `/root/.cache/huggingface/transformers` (set `HF_HUB_CACHE` to it); tokenizer files:
+  `/workspace/.cache/huggingface/hub/models--google--medgemma-4b-it/snapshots/290cda5e…` (set `BASE_TOKENIZER_DIR`).
 - MHI labels and splits: `/media/data1/muse_ge/ECG_ad20241231_gt_labels_v1.6.parquet` (train 1,017,719, validation
   149,177, test 287,039).
 - Paper: Dropbox `/Research Projects/ROHAN_DEEPECG_BENCH/` (review of 2026-12-21) and
@@ -93,8 +121,14 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 ## 10. Gotchas
 
-- The repository pins torch 2.6 + cu124, which does not run on these cards (RTX PRO 5000 Blackwell). Use the
-  system Python (`/usr/bin/python`: torch 2.14, transformers 5.17, peft 0.21) or override torch.
+- The repository pins torch 2.6 + cu124, which does not run on these cards (RTX PRO 5000 Blackwell), and the
+  system Python has transformers 5.17, where `generate` refuses embedding inputs for Gemma. Use
+  `.venv-hillclimb` (section 9). With the system vector-quantize-pytorch 1.31 the quantizer's "initialised"
+  flags are skipped at load; the pinned 1.24.2 loads them.
+- The label file spells one class with a non-breaking space (`GT_RV1 + SV6\u00a0> 11 mm`); the cohort builder
+  handles it.
+- The benchmark scores AFib text as a three-level score and counts unreadable answers as wrong; `e1_score.py`
+  does the same.
 - The benchmark repo forbids reading per-item outputs into an agent's context: aggregates only.
 - Hazards R1 to R15 of the NEXT STEPS page still apply (judge and answer-key versions, absolute paths for the
   judge wrapper, patient-ID formats, encoder BatchNorm in eval mode during reinforcement runs).
