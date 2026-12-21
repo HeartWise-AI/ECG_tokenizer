@@ -26,6 +26,7 @@ Usage (needs the DeepECG-Bench package: /volume/DeepECG-Bench/.venv):
   python scripts/hillclimb/build_benchfmt_cohort.py --check
   python scripts/hillclimb/build_benchfmt_cohort.py --split val --fold 0 --n-random 3500 --n-acs 1500 \
       --seed 20261221 --output OUT_qa.parquet
+  python scripts/hillclimb/build_benchfmt_cohort.py --from-train-qa --output TRAIN_benchfmt_qa.parquet
 """
 from __future__ import annotations
 
@@ -185,6 +186,42 @@ def check(n: int, workers: int) -> int:
     return 0 if ok else 1
 
 
+def from_train_qa(output: str, workers: int, max_ecgs: int | None, seed: int) -> int:
+    """Training set in the benchmark's answer format: the ECG rows of the current training question-answer file
+    (MHI and MIMIC, same ECGs as the published model was trained on) go through the benchmark generator. The
+    per-ECG sampling weight of the current file is kept (`sample_weight`, the largest weight of the ECG's rows)."""
+    from deepecg_bench.qagen import build_full_test_qa as B
+
+    drop = [*QA_COLS, "prompt_weight", "has_special_question", "special_question_category"]
+    pf = pq.ParquetFile(TRAIN_QA)
+    parts = []
+    for g in range(pf.metadata.num_row_groups):
+        t = pf.read_row_group(g).to_pandas()
+        t = t.drop(columns=[c for c in drop if c in t.columns])
+        t["sample_weight"] = t.groupby("waveform_name").sample_weight.transform("max")
+        parts.append(t.drop_duplicates("waveform_name"))
+        print(f"row group {g + 1}/{pf.metadata.num_row_groups}: {sum(len(p) for p in parts):,} ECG rows so far", flush=True)
+    ecg = pd.concat(parts, ignore_index=True)
+    ecg["sample_weight"] = ecg.groupby("waveform_name").sample_weight.transform("max")
+    ecg = ecg.drop_duplicates("waveform_name").reset_index(drop=True)
+    if max_ecgs and len(ecg) > max_ecgs:
+        ecg = ecg.sample(max_ecgs, random_state=seed).reset_index(drop=True)
+    print(f"ECGs {len(ecg):,} by dataset {ecg.dataset.value_counts().to_dict()}", flush=True)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(output)) as tmp:
+        inp = os.path.join(tmp, "ecgs.parquet")
+        ecg.to_parquet(inp, index=False)
+        del ecg, parts
+        tmp_out = output + ".tmp"
+        err = B.build(inp, tmp_out, workers=workers)
+    os.replace(tmp_out, output)
+    qa = pd.read_parquet(output, columns=["waveform_name", "dataset", "prompt_category", "generated_answer"])
+    print(f"ECGs {qa.waveform_name.nunique():,}, pairs {len(qa):,}, generator errors {err}")
+    print(pd.crosstab(qa.prompt_category, qa.dataset).to_string())
+    print("errors by dataset", qa[qa.generated_answer.astype(str).str.startswith("__ERROR__")].dataset.value_counts().to_dict())
+    print("sha256", sha256(output))
+    return 1 if err else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -196,12 +233,17 @@ def main() -> int:
     ap.add_argument("--fold", type=int, help="keep the patients of this fold only (with --folds)")
     ap.add_argument("--folds", type=int, default=2)
     ap.add_argument("--fold-seed", type=int, default=20261221)
+    ap.add_argument("--from-train-qa", action="store_true", help="benchmark-format pairs for the ECGs of the current training file")
+    ap.add_argument("--max-ecgs", type=int)
     ap.add_argument("--output")
     ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
     if a.check:
         return check(a.check_n, a.workers)
-    assert a.split and a.output and not os.path.exists(a.output), "need --split and a new --output path"
+    assert a.output and not os.path.exists(a.output), "need a new --output path"
+    if a.from_train_qa:
+        return from_train_qa(a.output, a.workers, a.max_ecgs, a.seed)
+    assert a.split, "need --split"
     df = load_sources(split=a.split)
     print(f"{a.split}: {len(df):,} ECGs, {df.PatientID.nunique():,} patients")
     if a.fold is not None:
