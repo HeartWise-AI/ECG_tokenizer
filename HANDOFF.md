@@ -48,7 +48,9 @@ No new model. Baselines and the diagnosis numbers: `experiments/literature/2026-
 ## 6. Audits
 
 See `00_diagnosis.md`: readout gap per label, label-spelling mismatch (JSON micro-F1 0.645 as scored, 0.686
-with spelling ignored), LVEF (12 distinct values, bias −3.4), AFib (never "moderate"), decoding ban.
+with spelling ignored), answer-format mismatch between training data and benchmark (JSON identical in 1.9%,
+structural heart disease in 0% of sampled training ECGs), LVEF (12 distinct values, bias −3.4), AFib (never
+"moderate"), decoding ban.
 
 ## 7. Next experiments, ranked
 
@@ -87,7 +89,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
   149,177, test 287,039).
 - Paper: Dropbox `/Research Projects/ROHAN_DEEPECG_BENCH/` (review of 2026-12-21) and
   `/Research Projects/DeepECG/DeepECG_tok-validation/DeepECG-Tok-dataset.docx` (2026-12-14).
-- Notion: project hub https://app.notion.com/p/3410855e87b68141a394f58a87544f0b; this sweep: (link added below).
+- Notion: project hub https://app.notion.com/p/3410855e87b68141a394f58a87544f0b; this sweep: https://app.notion.com/p/43d0855e87b6813d8ab1fa69eadeba52 .
 
 ## 10. Gotchas
 

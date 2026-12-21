@@ -98,3 +98,29 @@ For the published model the ban is not what limits JSON (label micro-F1 0.68 whe
 0.70 where it has one), but it does block a quarter of the infarct / ischemia category answers, and it would block
 a fifth of JSON answers once the model is trained on the benchmark spelling. Any retrain on the benchmark answer
 format has to drop the ban and raise the JSON cap to 256 tokens.
+
+## 8. The published model was tested on answer formats it was not trained on (`diagnosis_scripts/diag6.py`)
+
+6,000 MHI training ECGs sampled from the training question-answer file; for each ECG and question type, the
+current training answer against the answer the benchmark generator (`deepecg_bench.qagen`, seed 20261103) writes
+for the same ECG. Share of identical answers:
+
+| Question type | n | identical | median words, training / benchmark |
+|---|---|---|---|
+| JSON interpretation | 4,676 | 1.9% (4.6% ignoring punctuation) | 5 / 12 |
+| structural heart disease | 1,180 | 0% | 9 / 6 |
+| classification | 5,002 | 21.7% | 14 / 14 |
+| category questions (rhythm, conduction, infarct, chamber, other) | 1,895 | 11 to 26% | similar |
+| occlusion severity | 131 | 82.4% | 8 / 8 |
+| interpretation | 5,563 | 96.7% | 16 / 16 |
+| AFib risk, LVEF, culprit artery | 3,524 | 100% | same |
+
+The comparison is by ECG and question type; the question wording is drawn separately in the two sets, so for
+classification and category questions part of the difference is the question asked, not the answer format. For
+JSON and structural heart disease the difference is the format. The benchmark rule asks 5.07 question types per
+ECG against 4.25 in the training set, and the training set has four question types the benchmark does not ask
+(`ecg_interval`, `localization_q_wave`, `localization_qrs_axis`, `localization_t_wave`).
+
+Consequence: experiment 2 (train on the benchmark generator's output for training ECGs) is a format fix for JSON
+and structural heart disease in addition to the label spelling, and it costs CPU minutes: 6,000 ECGs gave 30,446
+pairs in 3 seconds with no generator error.
