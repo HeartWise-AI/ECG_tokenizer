@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-21 18:03 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-21 18:28 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -29,7 +29,10 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   on CPU and **queued**: it starts by itself on the first free card among GPUs 1 to 3 (section 3).
 - Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
   format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
-- Experiment 2 data (training pairs regenerated in the benchmark's format) is being built on CPU (section 3).
+- Experiment 2 data is built: the ECGs of the current training file with answers regenerated in the benchmark's
+  format (1,087,901 ECGs: MHI 664,697, MIMIC 423,204; 5,063,243 pairs; 0 generator errors). Its pre-registration
+  and training config are not written yet (they inherit the decoding settings experiment 1 selects).
+- Splits checked: validation, training and test splits of the label file share no patient.
 - Nothing trained yet. No model output has been scored yet.
 
 ## 3. Running now
@@ -37,7 +40,6 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 | What | Where | How to look | Ends with |
 |---|---|---|---|
 | Experiment 1 queue: waits for a free GPU among 1, 2, 3 (never 0), then smoke + reference check, evaluation set (arms A0, A1, readouts), fitting set | tmux `e1_queue` on this server | `tail -f /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_queue.log` | `E1_ALL_DONE`, then `GPU_JOB_DONE rc=0` |
-| Experiment 2 data: benchmark-format answers for every ECG of the current training file | tmux `e2_data` (CPU) | `.../hillclimb_benchfmt/runs/train_benchfmt_build.log` | `E2_DATA_DONE` |
 
 Started 2026-12-21 17:50 ET. A card counts as free below 1,500 MiB and 10% utilisation on three looks one
 minute apart. One card, about 10 GB, an estimated 4 to 14 hours for about 50,000 generations (estimate; the
@@ -78,7 +80,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **queued**, starts on the first free GPU |
-| 2 | Train on the benchmark's answer format | data on CPU, screen 1.5 | training data being built; pre-registration to write once experiment 1 fixes the decoding settings |
+| 2 | Train on the benchmark's answer format | screen 1.5 | training data built; pre-registration and config to write once experiment 1 fixes the decoding settings; the trainer has not been run in `.venv-hillclimb` yet |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
@@ -108,6 +110,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
   (README there; owner-only). `mhi_val_eval_benchfmt_qa_v1.parquet` (4,351 ECGs, 22,558 questions, sha256
   `6afec6c2d6fc…`) for selection; `mhi_val_fit_benchfmt_qa_v1.parquet` (4,457 ECGs, 23,211 questions, sha256
   `019bde46d3ab…`) for thresholds; full hashes in the README and the pre-registration; runs under `runs/`.
+  `train_m5000k_h5000k_benchfmt_qa_v1.parquet` (5,063,243 pairs, sha256 `952364fbbde0…`) for experiment 2.
+  Notion dataset record: https://app.notion.com/p/43d0855e87b68170a349f1608f2f5420 .
 - Code of the campaign: `scripts/hillclimb/` (`build_benchfmt_cohort.py`, `e1_decoding_readout.py`,
   `e1_score.py`, `run_when_gpu_free.sh`, `e1_launch.sh`). Environment: `/volume/ECG_tokenizer/.venv-hillclimb`
   (system torch 2.14 + transformers 5.10.0, peft 0.19.1, vector-quantize-pytorch 1.24.2; not in git).
