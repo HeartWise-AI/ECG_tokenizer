@@ -58,7 +58,7 @@ Progress at 2026-12-22 18:07 ET:
 `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e1_launch.sh`.
 
 Scoring is chained: tmux `e1_score` (`scripts/hillclimb/e1_score_when_done.sh`, CPU only, started 2026-12-22
-18:15 ET) waits for `E1_ALL_DONE`, runs the scorer and ends with `E1_SCORE_DONE` (log
+18:10 ET) waits for `E1_ALL_DONE`, runs the scorer and ends with `E1_SCORE_DONE` (log
 `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_score.log`; tables in
 `experiments/hillclimb/results/E1/`). The scorer has only been tested on synthetic answers.
 
