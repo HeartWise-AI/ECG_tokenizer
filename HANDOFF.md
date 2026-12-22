@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-21 18:28 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-22 18:09 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -26,7 +26,7 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 - Sweep done 2026-12-21: diagnosis + five literature notes + ranked plan in `experiments/literature/2026-12-21/`
   (`SYNTHESIS.md` is the entry point). Notion mirror: see section 9.
 - Experiment 1 (decoding and readout fixes on the frozen published model) is pre-registered, coded, smoke-tested
-  on CPU and **queued**: it starts by itself on the first free card among GPUs 1 to 3 (section 3).
+  on CPU and **running on GPU 2 since 2026-12-22 06:10 ET** (section 3). No output has been scored yet.
 - Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
   format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
 - Experiment 2 data is built: the ECGs of the current training file with answers regenerated in the benchmark's
@@ -41,17 +41,35 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 |---|---|---|---|
 | Experiment 1 queue: waits for a free GPU among 1, 2, 3 (never 0), then smoke + reference check, evaluation set (arms A0, A1, readouts), fitting set | tmux `e1_queue` on this server | `tail -f /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_queue.log` | `E1_ALL_DONE`, then `GPU_JOB_DONE rc=0` |
 
-Started 2026-12-21 17:50 ET. A card counts as free below 1,500 MiB and 10% utilisation on three looks one
-minute apart. One card, about 10 GB, an estimated 4 to 14 hours for about 50,000 generations (estimate; the
-log prints seconds per generation). The run resumes where it stopped if it is relaunched with the same command:
+Queue started 2026-12-21 17:50 ET; GPU 2 became free and the run started 2026-12-22 06:10 ET
+(`CUDA_VISIBLE_DEVICES=2`, model process PID 2338959, about 10 GB). A card counts as free below 1,500 MiB and
+10% utilisation on three looks one minute apart.
+
+Progress at 2026-12-22 18:07 ET:
+- Stage 1 passed (`E1_SMOKE_OK`): 37 of 40 stored answers of the checkpoint reproduced exactly on the GPU
+  (0.93; the pre-registered minimum is 0.90). The 3 that differ are 2 of 4 interpretation answers and 1 of 2
+  QRS-axis answers; why they differ was not investigated. The published code path and the runner's own
+  published-settings call gave the same answer in 13 of 13 smoke questions.
+- Stage 2 (selection set, published and corrected decoding, readouts): 1,350 of 4,351 ECGs after 538 minutes,
+  2.35 s per generation, no error in the log. The card is shared with a DeepCORO job that started after this one.
+- Estimates: stage 2 ends about 2026-12-23 14:00 ET; stage 3 (threshold-fitting set, outcome questions only)
+  a few hours later; `E1_ALL_DONE` during the evening of 2026-12-23 ET. The first estimate of 4 to 14 hours
+  was too low. The run resumes where it stopped if it is relaunched with the same command:
 `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e1_launch.sh`.
 
 After `E1_ALL_DONE`: score with
 `source /volume/DeepECG-Bench/.venv/bin/activate && python scripts/hillclimb/e1_score.py --run-dir /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh --out experiments/hillclimb/results/E1`,
 apply the decision rules of the pre-registration as written, log the result here and on Notion.
 
-Server state at 2026-12-21 18:03 ET: GPU 0 44 GB used (reserved for DeepCORO; also two `str_pipeline` jobs), GPU 1 43 GB,
-GPU 2 25 GB (DeepCORO integrated v23, PID 1301515), GPU 3 41 GB.
+Server state at 2026-12-22 18:07 ET: GPU 0 3.6 GB, 1% (kept free at Robert's request, see below), GPU 1 43 GB,
+GPU 2 35 GB (this run 10 GB + DeepCORO integrated v23, PID 2439621, 25 GB), GPU 3 40 GB.
+
+**GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
+RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Nothing of this
+campaign is on GPU 0. Always launch through `run_when_gpu_free.sh 1,2,3 ...`: `e1_launch.sh` passes
+`--device 0`, which means "the first visible card", so running it without `CUDA_VISIBLE_DEVICES` would land on
+GPU 0. To do after the run ends (the script is being read by bash now, do not edit it while it runs): make
+`e1_launch.sh` refuse to start when `CUDA_VISIBLE_DEVICES` is unset or contains 0.
 
 ## 4. Results
 
@@ -79,7 +97,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
-| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **queued**, starts on the first free GPU |
+| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **running** on GPU 2 since 2026-12-22 06:10 ET; reference check 37/40; about a third of the selection set done at 18:07 ET |
 | 2 | Train on the benchmark's answer format | screen 1.5 | training data built; pre-registration and config to write once experiment 1 fixes the decoding settings; the trainer has not been run in `.venv-hillclimb` yet |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
