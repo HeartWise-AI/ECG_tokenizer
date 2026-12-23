@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-23 16:19 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-23 17:08 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -30,6 +30,11 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   (macro item score +0.006), the occlusion Yes/No margin is adopted as a readout, the AFib margin is stopped.
 - Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
   format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
+- Experiment 2 screen is **running** since 2026-12-23 17:06 ET (section 3): two matched arms of 2,000 optimizer
+  steps from the published checkpoint, published answer format against benchmark format.
+- **Bug found and fixed (2026-12-23):** on the warm-start path the frozen ECG encoder ran in training mode, so its
+  BatchNorm statistics drifted. The published model is not affected; the earlier warm-start model `2wjwbk0b` is
+  (section 6). Every continuation run made before commit `52a44c3` should be read with that in mind.
 - Experiment 2 data is built: the ECGs of the current training file with answers regenerated in the benchmark's
   format (1,087,901 ECGs: MHI 664,697, MIMIC 423,204; 5,063,243 pairs; 0 generator errors). Its pre-registration
   and training config are not written yet (they inherit the decoding settings experiment 1 selects).
@@ -38,22 +43,32 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-Nothing of this campaign is running (checked 2026-12-23 16:20 ET). Experiment 1 ran on GPU 2 from 2026-12-22
-06:10 ET to 2026-12-23 16:08 ET (34 hours for 50,499 generations and the readouts at about 2.35 s per generation
-on a shared card; the first estimate of 4 to 14 hours was too low) and was scored at 16:11 ET.
+Experiment 2 screen (pre-registered in `experiments/hillclimb/prereg/2026-12-23_E2_benchfmt_screen.md`, commit
+`6e13beb`, before any training). Each arm trains for 2,000 optimizer steps from the published checkpoint, then
+decodes the selection set on the same card.
 
-- Outputs (owner-only): `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/` (`eval/`,
-  `fit/`, `e1_queue.log`, `e1_score.log`).
-- Re-score: `source /volume/DeepECG-Bench/.venv/bin/activate && python scripts/hillclimb/e1_score.py --run-dir /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh --out experiments/hillclimb/results/E1`
-- Launch pattern for any GPU job: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 <command>` in tmux with a
-  log. A card counts as free below 1,500 MiB and 10% utilisation on three looks one minute apart.
+| What | Where | How to look | Ends with |
+|---|---|---|---|
+| Control arm (published answer format): training since 2026-12-23 17:06 ET on GPU 1, W&B run `5pbrzsx0` | tmux `e2_control` | `tail -c 2000 /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E2_screen/control.log` | `E2_ARM_DONE control` |
+| Benchmark-format arm: queued 17:07 ET, waits for a free card among 1, 2, 3 (GPU 3 was taken by another user's job at 17:03 ET) | tmux `e2_benchfmt` | `.../runs/E2_screen/benchfmt.log` | `E2_ARM_DONE benchfmt` |
+| Scoring waiter (CPU): scores when both arms have finished | tmux `e2_score` | `.../runs/E2_screen/e2_score.log`; tables in `experiments/hillclimb/results/E2/` | `E2_SCORE_DONE` |
+
+- Time per arm, measured: training 1.95 batches of 4 per second, about 18 hours; decoding 1.5 s per generation on
+  a free card, about 10 hours. Control arm expected to end around 2026-12-24 21:00 ET (estimate). The second arm
+  starts when a card frees, at the latest when the control arm ends.
+- Checkpoints: `/media/data1/models/ECG_Tokenizer/hillclimb/ECG_Tokenizer_LLM_Finetuning/ECG_tokenizer_MedGemma/<W&B id>_<time>/`
+  (`checkpoint_epoch_1.pt` is the one scored; its path is written to `.../runs/E2_screen/<arm>/checkpoint_path.txt`).
+- Relaunch an arm from the start: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e2_arm.sh control|benchfmt`
+  (in tmux, with `| tee -a .../runs/E2_screen/<arm>.log`). A partial run is not scored (pre-registration).
+- After `E2_SCORE_DONE`: apply the decision rule of the pre-registration as written, log here, on Notion and in
+  the tracker (`track result deepecg-tok ...`).
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
-RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). `e1_launch.sh` now
-refuses to start when `CUDA_VISIBLE_DEVICES` is unset or names card 0.
+RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Every launcher of this
+campaign (`e1_launch.sh`, `e2_train.sh`, `e2_readout.sh`) refuses to start when `CUDA_VISIBLE_DEVICES` is unset
+or names card 0.
 
-Server state at 2026-12-23 16:18 ET: GPU 0 33 GB; GPU 1 free; GPU 2 25 GB at 100% (DeepCORO integrated v23);
-GPU 3 free.
+Experiment 1 outputs (owner-only): `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/`.
 
 ## 4. Results
 
@@ -98,9 +113,23 @@ structural heart disease margin **same**; AFib margin **stop**.
 | 2026-12-21 | Select on a training-side validation set in benchmark format, not on the internal test parquet | The MHI half of that parquet overlaps the benchmark; MHI validation split (149,177 ECGs) is not in the LLM training pool |
 | 2026-12-21 | Fit thresholds and calibrations on a patient-disjoint half of the validation split, not on training ECGs (Claude; **Robert to confirm or revert**, recorded in the pre-registration) | The model was trained on the training-split ECGs, so its scores on them do not represent unseen patients |
 | 2026-12-23 | Decode without repetition penalty and n-gram ban, 256 new tokens for JSON, in every later run | Experiment 1: macro item score +0.006 (0.004 to 0.008), no question type lower |
+| 2026-12-23 | Train at batch 4 with 64 accumulation steps on the 48 GB cards | Batches of 16 and 8 run out of memory: the model upcasts the full-vocabulary logits (262,145 tokens) to float32 in the loss; effective batch unchanged at 256 |
+| 2026-12-23 | Screen with two fixed 512,000-row files read once, no sampling weights, 5% warm-up | The scheduler is sized from the full dataloader, so a step cap would end the run inside warm-up; matched files make the two arms differ only in question wording and answer format |
 | 2026-12-21 | Run the published model with transformers 5.10.0 (the DeepECG_Docker pin) on the system torch | transformers 5.17 refuses embedding inputs for Gemma; with 5.10.0, 6 of 6 stored answers of the checkpoint were reproduced exactly on CPU |
 
 ## 6. Audits
+
+**Warm-start runs trained with a drifting tokenizer (found 2026-12-23).** When `resume_checkpoint_path` is set,
+`projects/llm_finetuning_project.py` froze the encoder and quantizer but never set the wrapper flag that keeps
+them in evaluation mode, so BatchNorm used batch statistics and its running statistics were overwritten.
+Evidence (executed): a 6-step smoke run from `e4dw86nh` changed 18 BatchNorm buffers (a running variance by
+89%); `e4dw86nh` itself has tokenizer tensors identical to the tokenizer checkpoint it started from (0 of 206
+changed); `2wjwbk0b_20260413-224103_ENHANCED` differs from `e4dw86nh` in 18 BatchNorm buffers, largest relative
+change 223. Fixed in `52a44c3` (0 of 364 tokenizer tensors change after the fix). Not checked: the other
+continuation checkpoints, and how much this cost them in score.
+
+The trainer could not be imported in this checkout (`dataset_generation.siglip_shared` exists nowhere on the
+server); the file is restored from git history as a fallback in `57620be`.
 
 See `00_diagnosis.md`: readout gap per label, label-spelling mismatch (JSON micro-F1 0.645 as scored, 0.686
 with spelling ignored), answer-format mismatch between training data and benchmark (JSON identical in 1.9%,
@@ -114,7 +143,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
-| 2 | Train on the benchmark's answer format | screen 1.5 | training data built; pre-registration and config to write once experiment 1 fixes the decoding settings; the trainer has not been run in `.venv-hillclimb` yet |
+| 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 10 h decoding) | **screen running** since 2026-12-23 17:06 ET (section 3) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
