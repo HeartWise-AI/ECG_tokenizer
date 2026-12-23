@@ -332,6 +332,10 @@ class LLMFinetuningProject(BaseProject):
             ecg_tokenizer._load_state_dict(model_state, strict=False)
             # Maintain frozen encoder/quantizer blocks as in initial training
             ecg_tokenizer._freeze_pretrained_components()
+            # Without this flag, train() leaves the frozen encoder and quantizer in training mode on the resume
+            # path: BatchNorm then uses batch statistics and its running statistics drift away from the ones the
+            # bridge was trained on (the non-resume path sets the flag in _load_pretrained_weights).
+            ecg_tokenizer.using_pretrained_weights = True
         else:
             pretrained_state_dict = state_dict['model_state_dict']
             ecg_tokenizer._load_pretrained_weights(pretrained_state_dict, freeze_pretrained_components=True)
