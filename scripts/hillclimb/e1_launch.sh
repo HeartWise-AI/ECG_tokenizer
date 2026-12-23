@@ -2,6 +2,11 @@
 # Experiment 1 (pre-registered 2026-12-21): smoke and environment check, then the evaluation set, then the
 # threshold-fitting set. Runs on the GPU given by CUDA_VISIBLE_DEVICES. Each stage stops the chain if it fails.
 set -euo pipefail
+# GPU 0 of this server is kept free at Robert's request (2026-12-22): never start without an explicit card.
+case ",${CUDA_VISIBLE_DEVICES:-}," in
+  ",,") echo "[e1] CUDA_VISIBLE_DEVICES is not set: launch through run_when_gpu_free.sh 1,2,3" >&2; exit 2 ;;
+  *",0,"*) echo "[e1] CUDA_VISIBLE_DEVICES names card 0, which is off limits" >&2; exit 2 ;;
+esac
 cd /volume/ECG_tokenizer
 PY=.venv-hillclimb/bin/python
 DATA=/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt

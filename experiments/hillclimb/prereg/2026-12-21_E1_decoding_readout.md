@@ -80,3 +80,47 @@ the published model.
 Two CPU runs on one evaluation-set ECG to test the code (2026-12-21 17:49 ET): one with answers capped at 6 tokens, one with
 arm A1 on its outcome questions. Their outputs were deleted. A reference check on CPU reproduced 6 of 6 stored
 answers.
+
+## Result and decision (2026-12-23, written after the run)
+
+Run: GPU 2, 2026-12-22 06:10 ET to 2026-12-23 16:08 ET (`E1_ALL_DONE`). Tables:
+`experiments/hillclimb/results/E1/e1_results.md` and `.json` (aggregates only). Selection set: 4,351 ECGs, one
+per patient, 22,558 questions. Intervals: 1,000 patient-level bootstraps, paired against A0.
+
+Checks: 37 of 40 stored answers of the checkpoint reproduced exactly before the run (minimum 0.90). A0 on the
+selection set: JSON label micro-F1 0.655, against 0.645 on the benchmark computed the same way (criterion: within
+0.02).
+
+| Arm | Result | Rule | Decision |
+|---|---|---|---|
+| A1, no repetition penalty or ban, 256 tokens for JSON | macro item score 0.714 to 0.720, +0.006 (0.004 to 0.008); no question type falls (smallest change 0.000). JSON label micro-F1 0.655 to 0.676, macro-F1 0.251 to 0.291, JSON answers parsed 0.987 to 1.000; LVEF MAE 7.34 to 6.85 | at least +0.005, lower bound above 0, no type down by more than 0.01 | **go**: adopted |
+| A2, LVEF expected value over digits | MAE 6.90, −0.44 against A0 (−0.81 to −0.11); within 5 points 0.467; AUROC for LVEF <= 40% 0.892 | at least −0.3, interval excluding 0 | qualifies, but A3 has the lower MAE: **same** (kept as information) |
+| A3, linear correction fitted on the threshold set (slope 0.595, intercept 22.3, n 794) | MAE 6.54, −0.80 against A0 (−1.20 to −0.43); within 5 points 0.533; AUROC 0.868 | same; lower MAE of the two | **go by the rule as written**, flagged below |
+| A4, structural heart disease | balanced accuracy 0.638 to 0.661, +0.023 (−0.000 to 0.050); AUROC of the score 0.638 to 0.730 | at least +0.02, interval excluding 0 | **same**: the interval reaches 0 |
+| A4, acute coronary occlusion | balanced accuracy 0.805 to 0.851, +0.046 (0.006 to 0.089); sensitivity 0.63 to 0.77, specificity 0.98 to 0.93; AUROC 0.805 to 0.923 | same | **go** as a readout; headline only if Robert rules it counts |
+| A4, AFib within 5 years | balanced accuracy 0.629 to 0.558, −0.071 (−0.099 to −0.042); AUROC 0.629 to 0.577 | same | **stop** |
+
+Descriptive only (not pre-registered as an A4 endpoint): LVEF <= 40% from the Yes/No margin, balanced accuracy
+0.782 to 0.714 (−0.068, −0.116 to −0.020), AUROC 0.803 against 0.868 for the written number.
+
+Flag on A3 (for Robert, before any benchmark test): the rule compares with A0. Against A1, which is adopted
+anyway, A3 lowers MAE by a further 0.31 points (6.85 to 6.54, no interval computed) but lowers the share of
+answers within 5 points from 0.581 to 0.533, and the benchmark's LVEF item score rewards answers within 5 points.
+A2 adds nothing to MAE over A1 (6.90 against 6.85) but ranks best (AUROC 0.892).
+
+The outcome answers (structural heart disease, AFib, occlusion, culprit artery) are identical under A0 and A1 in
+99.5 to 100% of questions, so A1 changes nothing there. The infarct and ischemia category gained less than
+expected: +0.008 (−0.003 to 0.019).
+
+Deviations:
+- Scorer bug found after the first scoring and fixed before any decision: the logistic calibration of A4 used
+  undamped Newton steps and diverged for AFib and LVEF <= 40% (slope about 1e8, every probability 0 or 1), which
+  printed a balanced accuracy of 0.543 and 0.500 for them. It is now fitted with scikit-learn and stops if the fit
+  does not converge. The method (logistic fit and Youden threshold on the threshold set) is unchanged; the
+  structural heart disease and occlusion rows did not change; the AUROC of each margin now equals the value
+  computed directly from the margins. The first table is kept in
+  `experiments/hillclimb/results/E1/first_run_calibration_bug/`.
+- The count of LVEF <= 40% ECGs in the selection set is 117 with the benchmark's rule (rounded to one decimal);
+  the README and Notion counts written on 2026-12-21 (99) used the unrounded value.
+- These are validation numbers of arms compared on one set, so they are optimistic. Nothing was run on
+  DeepECG-Bench.

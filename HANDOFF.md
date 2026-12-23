@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-22 18:09 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-23 16:19 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -26,7 +26,8 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 - Sweep done 2026-12-21: diagnosis + five literature notes + ranked plan in `experiments/literature/2026-12-21/`
   (`SYNTHESIS.md` is the entry point). Notion mirror: see section 9.
 - Experiment 1 (decoding and readout fixes on the frozen published model) is pre-registered, coded, smoke-tested
-  on CPU and **running on GPU 2 since 2026-12-22 06:10 ET** (section 3). No output has been scored yet.
+  on CPU and **finished 2026-12-23 16:08 ET** (GPU 2). Result in section 4: the corrected decoding is adopted
+  (macro item score +0.006), the occlusion Yes/No margin is adopted as a readout, the AFib margin is stopped.
 - Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
   format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
 - Experiment 2 data is built: the ECGs of the current training file with answers regenerated in the benchmark's
@@ -37,48 +38,57 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-| What | Where | How to look | Ends with |
-|---|---|---|---|
-| Experiment 1 queue: waits for a free GPU among 1, 2, 3 (never 0), then smoke + reference check, evaluation set (arms A0, A1, readouts), fitting set | tmux `e1_queue` on this server | `tail -f /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_queue.log` | `E1_ALL_DONE`, then `GPU_JOB_DONE rc=0` |
+Nothing of this campaign is running (checked 2026-12-23 16:20 ET). Experiment 1 ran on GPU 2 from 2026-12-22
+06:10 ET to 2026-12-23 16:08 ET (34 hours for 50,499 generations and the readouts at about 2.35 s per generation
+on a shared card; the first estimate of 4 to 14 hours was too low) and was scored at 16:11 ET.
 
-Queue started 2026-12-21 17:50 ET; GPU 2 became free and the run started 2026-12-22 06:10 ET
-(`CUDA_VISIBLE_DEVICES=2`, model process PID 2338959, about 10 GB). A card counts as free below 1,500 MiB and
-10% utilisation on three looks one minute apart.
-
-Progress at 2026-12-22 18:07 ET:
-- Stage 1 passed (`E1_SMOKE_OK`): 37 of 40 stored answers of the checkpoint reproduced exactly on the GPU
-  (0.93; the pre-registered minimum is 0.90). The 3 that differ are 2 of 4 interpretation answers and 1 of 2
-  QRS-axis answers; why they differ was not investigated. The published code path and the runner's own
-  published-settings call gave the same answer in 13 of 13 smoke questions.
-- Stage 2 (selection set, published and corrected decoding, readouts): 1,350 of 4,351 ECGs after 538 minutes,
-  2.35 s per generation, no error in the log. The card is shared with a DeepCORO job that started after this one.
-- Estimates: stage 2 ends about 2026-12-23 14:00 ET; stage 3 (threshold-fitting set, outcome questions only)
-  a few hours later; `E1_ALL_DONE` during the evening of 2026-12-23 ET. The first estimate of 4 to 14 hours
-  was too low. The run resumes where it stopped if it is relaunched with the same command:
-`bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e1_launch.sh`.
-
-Scoring is chained: tmux `e1_score` (`scripts/hillclimb/e1_score_when_done.sh`, CPU only, started 2026-12-22
-18:10 ET) waits for `E1_ALL_DONE`, runs the scorer and ends with `E1_SCORE_DONE` (log
-`/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/e1_score.log`; tables in
-`experiments/hillclimb/results/E1/`). The scorer has only been tested on synthetic answers.
-
-By hand, after `E1_ALL_DONE`: score with
-`source /volume/DeepECG-Bench/.venv/bin/activate && python scripts/hillclimb/e1_score.py --run-dir /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh --out experiments/hillclimb/results/E1`,
-apply the decision rules of the pre-registration as written, log the result here and on Notion.
-
-Server state at 2026-12-22 18:07 ET: GPU 0 3.6 GB, 1% (kept free at Robert's request, see below), GPU 1 43 GB,
-GPU 2 35 GB (this run 10 GB + DeepCORO integrated v23, PID 2439621, 25 GB), GPU 3 40 GB.
+- Outputs (owner-only): `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/` (`eval/`,
+  `fit/`, `e1_queue.log`, `e1_score.log`).
+- Re-score: `source /volume/DeepECG-Bench/.venv/bin/activate && python scripts/hillclimb/e1_score.py --run-dir /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh --out experiments/hillclimb/results/E1`
+- Launch pattern for any GPU job: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 <command>` in tmux with a
+  log. A card counts as free below 1,500 MiB and 10% utilisation on three looks one minute apart.
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
-RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Nothing of this
-campaign is on GPU 0. Always launch through `run_when_gpu_free.sh 1,2,3 ...`: `e1_launch.sh` passes
-`--device 0`, which means "the first visible card", so running it without `CUDA_VISIBLE_DEVICES` would land on
-GPU 0. To do after the run ends (the script is being read by bash now, do not edit it while it runs): make
-`e1_launch.sh` refuse to start when `CUDA_VISIBLE_DEVICES` is unset or contains 0.
+RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). `e1_launch.sh` now
+refuses to start when `CUDA_VISIBLE_DEVICES` is unset or names card 0.
+
+Server state at 2026-12-23 16:18 ET: GPU 0 33 GB; GPU 1 free; GPU 2 25 GB at 100% (DeepCORO integrated v23);
+GPU 3 free.
 
 ## 4. Results
 
 No new model. Baselines and the diagnosis numbers: `experiments/literature/2026-12-21/00_diagnosis.md`.
+
+### Experiment 1 (2026-12-23): decoding and readout on the frozen published model
+
+Selection set (MHI validation, 4,351 ECGs, one per patient, 22,558 questions). Intervals: 1,000 patient-level
+bootstraps, paired against the published decoding. Validation numbers of several arms on one set: optimistic.
+Nothing was run on DeepECG-Bench. Tables: `experiments/hillclimb/results/E1/e1_results.md`; decisions and
+deviations: end of the pre-registration.
+
+| Measure | Published decoding | No repetition penalty or ban, 256 tokens for JSON | Difference |
+|---|---|---|---|
+| Macro item score over question types | 0.714 | 0.720 | +0.006 (0.004 to 0.008) |
+| JSON interpretation item score | 0.688 | 0.710 | +0.022 (0.020 to 0.025) |
+| JSON label micro-F1 / macro-F1 (42 labels) | 0.655 / 0.251 | 0.676 / 0.291 | |
+| LVEF item score | 0.616 | 0.656 | +0.040 (0.021 to 0.061) |
+| LVEF mean absolute error, points | 7.34 | 6.85 | −0.49 (−0.67 to −0.34) |
+| Infarct and ischemia category | 0.468 | 0.476 | +0.008 (−0.003 to 0.019) |
+| Outcome questions (text) | | identical answers in 99.5 to 100% | 0 |
+
+LVEF readouts on top of the corrected decoding: expected value over digits MAE 6.90 (within 5 points 0.467,
+AUROC for LVEF <= 40% 0.892); linear correction fitted on the threshold set MAE 6.54 (within 5 points 0.533,
+AUROC 0.868); corrected decoding alone: MAE 6.85, within 5 points 0.581, AUROC 0.868.
+
+Yes/No from the calibrated margin against the written answer (balanced accuracy; AUROC of the score):
+occlusion 0.805 to 0.851, +0.046 (0.006 to 0.089), AUROC 0.805 to 0.923; structural heart disease 0.638 to
+0.661, +0.023 (−0.000 to 0.050), AUROC 0.638 to 0.730; AFib within 5 years 0.629 to 0.558, −0.071 (−0.099 to
+−0.042), AUROC 0.629 to 0.577; LVEF <= 40% (descriptive) 0.782 to 0.714.
+
+Decisions by the pre-registered rules: corrected decoding **go**; LVEF linear correction **go by the rule as
+written**, flagged (it lowers the share of answers within 5 points, which the benchmark's item score rewards);
+LVEF expected value **same**; occlusion margin **go** as a readout (headline only if Robert rules it counts);
+structural heart disease margin **same**; AFib margin **stop**.
 
 ## 5. Decisions and why
 
@@ -87,6 +97,7 @@ No new model. Baselines and the diagnosis numbers: `experiments/literature/2026-
 | 2026-12-21 | Work on the readout path (prompt, answer format, decoding), not the tokenizer or the LLM size | Classifier on the same tokenizer: label macro-F1 0.54 vs 0.28 for the text; tokenizer and 27B runs tied in 2026 |
 | 2026-12-21 | Select on a training-side validation set in benchmark format, not on the internal test parquet | The MHI half of that parquet overlaps the benchmark; MHI validation split (149,177 ECGs) is not in the LLM training pool |
 | 2026-12-21 | Fit thresholds and calibrations on a patient-disjoint half of the validation split, not on training ECGs (Claude; **Robert to confirm or revert**, recorded in the pre-registration) | The model was trained on the training-split ECGs, so its scores on them do not represent unseen patients |
+| 2026-12-23 | Decode without repetition penalty and n-gram ban, 256 new tokens for JSON, in every later run | Experiment 1: macro item score +0.006 (0.004 to 0.008), no question type lower |
 | 2026-12-21 | Run the published model with transformers 5.10.0 (the DeepECG_Docker pin) on the system torch | transformers 5.17 refuses embedding inputs for Gemma; with 5.10.0, 6 of 6 stored answers of the checkpoint were reproduced exactly on CPU |
 
 ## 6. Audits
@@ -102,7 +113,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
-| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **running** on GPU 2 since 2026-12-22 06:10 ET; reference check 37/40; about a third of the selection set done at 18:07 ET |
+| 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
 | 2 | Train on the benchmark's answer format | screen 1.5 | training data built; pre-registration and config to write once experiment 1 fixes the decoding settings; the trainer has not been run in `.venv-hillclimb` yet |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
@@ -114,7 +125,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | Question | Why it is his | Asked on |
 |---|---|---|
-| Which GPUs, from when (or the H200 node)? | All four cards here are busy; GPU 0 is reserved at his request | 2026-12-21 |
+| Which GPUs, from when (or the H200 node), for the training runs? | Experiment 1 took a free card by itself; GPU 0 is kept free at his request | 2026-12-21 |
+| LVEF linear correction: keep it (lower error, the rule says go) or drop it (fewer answers within 5 points, which the benchmark's item score rewards)? | A pre-registered rule gives an outcome he may want to amend before the benchmark test | 2026-12-23 |
 | Is a classifier head on the frozen tokenizer writing into the prompt still one model? | Changes the paper's claim | 2026-12-21 |
 | May Yes/No outcome answers come from the calibrated log-probability? | Open since NEXT STEPS step A | 2026-12-21 |
 | Where are `72g2pvq9`, `6aeuhpxo`, the `x1_split` tokenizer and the September scripts (commit `a6e0a42`)? | Not on this server or the NAS; otherwise the campaign starts from `e4dw86nh` | 2026-12-21 |

@@ -137,21 +137,20 @@ def sens_spec(y, pred):
 
 
 def platt_youden(m, y):
-    """Logistic fit p = sigmoid(a*m + b) by Newton steps, then the threshold with the largest sens + spec."""
+    """Logistic fit p = sigmoid(a*m + b), then the threshold with the largest sens + spec.
+
+    Fitted with scikit-learn (near-unregularised). The first version used undamped Newton steps, which diverged
+    on two endpoints (slope about 1e8, every probability 0 or 1); the check below stops the run if that recurs."""
+    from sklearn.linear_model import LogisticRegression
+
     m, y = np.asarray(m, float), np.asarray(y, float)
-    a, b = 1.0, 0.0
-    for _ in range(100):
-        p = 1 / (1 + np.exp(-(a * m + b)))
-        w = np.clip(p * (1 - p), 1e-9, None)
-        g = np.array([((p - y) * m).sum(), (p - y).sum()])
-        h = np.array([[(w * m * m).sum(), (w * m).sum()], [(w * m).sum(), w.sum()]]) + 1e-9 * np.eye(2)
-        step = np.linalg.solve(h, g)
-        a, b = a - step[0], b - step[1]
-        if np.abs(step).max() < 1e-8:
-            break
+    fit = LogisticRegression(C=1e6, solver="lbfgs", max_iter=1000).fit(m.reshape(-1, 1), y.astype(int))
+    a, b = float(fit.coef_[0, 0]), float(fit.intercept_[0])
+    if not (np.isfinite(a) and np.isfinite(b)) or abs(a) > 1e3:
+        raise RuntimeError(f"calibration fit did not converge: a={a}, b={b}")
     p = 1 / (1 + np.exp(-(a * m + b)))
     best = max(np.unique(p), key=lambda t: sens_spec(y, p >= t)[2])
-    return float(a), float(b), float(best)
+    return a, b, float(best)
 
 
 def boot(groups: np.ndarray, stat, b: int = B, seed: int = SEED):
