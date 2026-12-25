@@ -113,3 +113,52 @@ an estimated 7 to 14 hours per arm for decoding the selection set (2.35 s per ge
 ## Amendments (Robert only, dated, before the result exists)
 
 None.
+
+## Result and decision (2026-12-24, written after the run)
+
+Runs: control on GPU 1 (W&B `5pbrzsx0`), training 2026-12-23 17:06 ET to 2026-12-24 11:17 ET, decoding until
+19:23 ET; benchfmt on GPU 3 (W&B `7eqeqd7h`), training 2026-12-23 17:30 ET to 2026-12-24 11:48 ET, decoding until
+20:00 ET. Scored 20:05 ET. Tables: `experiments/hillclimb/results/E2/e2_results.md` and `.json`.
+
+Scored checkpoints (end of the single pass, as pre-registered), under
+`/media/data1/models/ECG_Tokenizer/hillclimb/ECG_Tokenizer_LLM_Finetuning/ECG_tokenizer_MedGemma/`:
+- control: `5pbrzsx0_20261223-220652/checkpoint_epoch_1.pt`, sha256
+  `d801b913a8a096330df03473ef7545d18d08ba3878fcebc9bb7a779f8bd8be57`
+- benchfmt: `7eqeqd7h_20261223-223054/checkpoint_epoch_1.pt`, sha256
+  `2e78cbc6384707fe7cc7096fd7b2cb7dcead4d231220af044250d352bad7a0c8`
+
+Selection set: 4,351 ECGs, 22,558 questions, all decoded in both arms. Intervals: 1,000 patient-level bootstraps,
+paired.
+
+| Measure | published | control | benchfmt | benchfmt minus control | benchfmt minus published | control minus published |
+|---|---|---|---|---|---|---|
+| Macro item score | 0.720 | 0.704 | 0.763 | +0.059 (0.048 to 0.071) | +0.043 (0.032 to 0.054) | −0.016 (−0.027 to −0.006) |
+| JSON interpretation | 0.710 | 0.763 | 0.806 | +0.043 (0.038 to 0.047) | +0.096 (0.090 to 0.102) | +0.053 (0.049 to 0.059) |
+| Infarct and ischemia category | 0.476 | 0.462 | 0.785 | +0.323 (0.262 to 0.387) | +0.309 (0.247 to 0.371) | −0.014 (−0.031 to 0.002) |
+| Conduction category | 0.530 | 0.525 | 0.812 | +0.288 (0.242 to 0.335) | +0.282 (0.237 to 0.328) | −0.005 (−0.024 to 0.013) |
+| Rhythm category | 0.905 | 0.902 | 0.922 | +0.019 (0.011 to 0.028) | +0.017 (0.009 to 0.025) | −0.003 (−0.008 to 0.003) |
+| Culprit artery (n = 68) | 0.588 | 0.324 | 0.397 | +0.074 (−0.044 to 0.191) | −0.191 (−0.309 to −0.074) | −0.265 (−0.397 to −0.132) |
+| JSON label micro-F1 / macro-F1 | 0.676 / 0.291 | 0.726 / 0.333 | 0.780 / 0.454 | | | |
+| LVEF mean absolute error, points | 6.85 | 6.50 | 6.49 | | | |
+
+Smallest benchfmt minus control difference over the question types with at least 30 questions: −0.002.
+Validation loss on the benchmark-format half at the end of the pass: control 0.638, benchfmt 0.135.
+The frozen tokenizer is identical to the published one in both checkpoints (0 of 364 tensors changed).
+
+**Decision: go.** benchfmt minus control is +0.059 with the interval above 0 (rule: at least +0.010), benchfmt is
+above published (+0.043), and no question type is lower than in control by more than 0.02. The benchmark format
+is used for every later training run.
+
+What the rule does not cover, reported as found:
+- **Culprit artery fell in both trained arms** against the published model (−0.265 in control, −0.191 in
+  benchfmt, intervals excluding 0; 68 questions). Continued training itself costs this question type; the
+  training file held 74 culprit-artery rows of 512,000. It is the reason the control's macro is below the
+  published model's.
+- The outcome questions did not move: structural heart disease, AFib risk, occlusion severity and LVEF item
+  scores are within ±0.01 of the control, and the written-answer balanced accuracies are within 0.01 to 0.02 of
+  the published model's in either direction (no interval computed for those).
+- These are validation numbers of two arms on one set; the claim is to be made on DeepECG-Bench with a locked
+  model, once. Nothing was run on DeepECG-Bench.
+
+Deviation: none from the pre-registration. The benchfmt arm started 24 minutes after the control because another
+user's job held GPU 3 until 17:30 ET.
