@@ -35,6 +35,7 @@ def main() -> None:
     ap.add_argument("--fit-qa", default=f"{S.DATA}/mhi_val_fit_benchfmt_qa_v1.parquet")
     ap.add_argument("--out", required=True)
     ap.add_argument("--bootstraps", type=int, default=S.B)
+    ap.add_argument("--title", default="E2 screen: training on the benchmark's answer format")
     a = ap.parse_args()
     runs = dict(r.split("=", 1) for r in a.run)
     tasks = load_tasks()
@@ -53,7 +54,7 @@ def main() -> None:
     cats_all = sorted(qa.prompt_category.unique())
     cats = [c for c, n in qa.prompt_category.value_counts().items() if n >= tasks["qa"]["min_items_for_macro"]]
     res: dict = {"n_questions": len(qa), "n_ecgs": int(qa.waveform_name.nunique()), "bootstraps": a.bootstraps, "runs": runs, "arms": {n: {} for n in names}, "pairs": {}}
-    md = ["# E2 screen: training on the benchmark's answer format", "",
+    md = [f"# {a.title}", "",
           f"Selection set: {res['n_ecgs']:,} ECGs (one per patient), {len(qa):,} questions, corrected decoding. 95% intervals: "
           f"patient-level bootstrap, {a.bootstraps} replicates, paired.", ""]
 
