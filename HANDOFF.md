@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-23 17:08 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-24 20:28 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -30,8 +30,11 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   (macro item score +0.006), the occlusion Yes/No margin is adopted as a readout, the AFib margin is stopped.
 - Validation data exists: two patient-disjoint halves of the MHI validation split in the benchmark's answer
   format (section 9). The cohort builder reproduces 101,608 of 101,608 pairs of 20,000 training ECGs.
-- Experiment 2 screen is **running** since 2026-12-23 17:06 ET (section 3): two matched arms of 2,000 optimizer
-  steps from the published checkpoint, published answer format against benchmark format.
+- **Experiment 2 screen finished 2026-12-24 20:05 ET: the benchmark's answer format is adopted.** Macro item score
+  on the selection set 0.763, against 0.704 for the same 2,000 steps on the published format and 0.720 for the
+  published model (section 4). Culprit artery fell in both trained arms.
+- Experiment 3 screen is **running** since 2026-12-24 20:23 ET (section 3): the culprit-artery fix, and 2,000 more
+  steps in the benchmark format.
 - **Bug found and fixed (2026-12-23):** on the warm-start path the frozen ECG encoder ran in training mode, so its
   BatchNorm statistics drifted. The published model is not affected; the earlier warm-start model `2wjwbk0b` is
   (section 6). Every continuation run made before commit `52a44c3` should be read with that in mind.
@@ -43,32 +46,29 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-Experiment 2 screen (pre-registered in `experiments/hillclimb/prereg/2026-12-23_E2_benchfmt_screen.md`, commit
-`6e13beb`, before any training). Each arm trains for 2,000 optimizer steps from the published checkpoint, then
-decodes the selection set on the same card.
+Experiment 3 screen (pre-registered in `experiments/hillclimb/prereg/2026-12-24_E3_rare_outcomes_more_steps.md`,
+commit `bbd8729`, before any training). Each arm trains 2,000 optimizer steps, then decodes the selection set on
+the same card. Logs in `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E3_screen/`.
 
 | What | Where | How to look | Ends with |
 |---|---|---|---|
-| Control arm (published answer format): training since 2026-12-23 17:06 ET on GPU 1, W&B run `5pbrzsx0` | tmux `e2_control` | `tail -c 2000 /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E2_screen/control.log` | `E2_ARM_DONE control` |
-| Benchmark-format arm: queued 17:07 ET, waits for a free card among 1, 2, 3 (GPU 3 was taken by another user's job at 17:03 ET) | tmux `e2_benchfmt` | `.../runs/E2_screen/benchfmt.log` | `E2_ARM_DONE benchfmt` |
-| Scoring waiter (CPU): scores when both arms have finished | tmux `e2_score` | `.../runs/E2_screen/e2_score.log`; tables in `experiments/hillclimb/results/E2/` | `E2_SCORE_DONE` |
+| Arm "rare outcomes": from the published model, the E2 benchmark-format file with every culprit-artery and occlusion-severity question. Training since 2026-12-24 20:23 ET on GPU 1, W&B run `tdzbmnq5` | tmux `e3_rare` | `tail -c 2000 .../runs/E3_screen/rare_outcomes.log` | `E3_ARM_DONE rare_outcomes` |
+| Arm "more steps": from the E2 benchmark-format checkpoint, 2,000 more steps on new rows. Training since 2026-12-24 20:26 ET on GPU 3, W&B run `a3ly9lb4` | tmux `e3_more` | `.../runs/E3_screen/more_steps.log` | `E3_ARM_DONE more_steps` |
+| Scoring waiter (CPU): one table per arm against the E2 benchmark-format checkpoint and the published model | tmux `e3_score` | `.../runs/E3_screen/e3_score.log`; tables in `experiments/hillclimb/results/E3/<arm>/` | `E3_SCORE_DONE` |
 
-- Time per arm, measured: training 1.95 batches of 4 per second, about 18 hours; decoding 1.5 s per generation on
-  a free card, about 10 hours. Control arm expected to end around 2026-12-24 21:00 ET (estimate). The second arm
-  starts when a card frees, at the latest when the control arm ends.
-- Checkpoints: `/media/data1/models/ECG_Tokenizer/hillclimb/ECG_Tokenizer_LLM_Finetuning/ECG_tokenizer_MedGemma/<W&B id>_<time>/`
-  (`checkpoint_epoch_1.pt` is the one scored; its path is written to `.../runs/E2_screen/<arm>/checkpoint_path.txt`).
-- Relaunch an arm from the start: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e2_arm.sh control|benchfmt`
-  (in tmux, with `| tee -a .../runs/E2_screen/<arm>.log`). A partial run is not scored (pre-registration).
-- After `E2_SCORE_DONE`: apply the decision rule of the pre-registration as written, log here, on Notion and in
-  the tracker (`track result deepecg-tok ...`).
+- Expected end (estimate from E2: 18 h training, 8 h decoding): 2026-12-25 around 22:30 ET.
+- Relaunch an arm from the start: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e3_arm.sh rare_outcomes|more_steps`
+  (in tmux, with `| tee -a .../runs/E3_screen/<arm>.log`). A partial run is not scored (pre-registration).
+- After `E3_SCORE_DONE`: apply the two decision rules of the pre-registration as written, log here, on Notion and
+  in the tracker (`track result deepecg-tok ...`).
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
 RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Every launcher of this
 campaign (`e1_launch.sh`, `e2_train.sh`, `e2_readout.sh`) refuses to start when `CUDA_VISIBLE_DEVICES` is unset
 or names card 0.
 
-Experiment 1 outputs (owner-only): `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E1_e4dw86nh/`.
+Outputs (owner-only) under `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/`: `E1_e4dw86nh/`,
+`E2_screen/{control,benchfmt}/`, `E3_screen/`.
 
 ## 4. Results
 
@@ -105,6 +105,31 @@ written**, flagged (it lowers the share of answers within 5 points, which the be
 LVEF expected value **same**; occlusion margin **go** as a readout (headline only if Robert rules it counts);
 structural heart disease margin **same**; AFib margin **stop**.
 
+### Experiment 2 screen (2026-12-24): 2,000 training steps, published answer format against benchmark format
+
+Selection set (4,351 ECGs, 22,558 questions), corrected decoding, end-of-pass checkpoints, 1,000 paired
+patient-level bootstraps. Nothing on DeepECG-Bench. Full tables: `experiments/hillclimb/results/E2/e2_results.md`.
+
+| Measure | Published | Control (published format) | Benchmark format | Benchmark format minus control | Benchmark format minus published |
+|---|---|---|---|---|---|
+| Macro item score | 0.720 | 0.704 | 0.763 | +0.059 (0.048 to 0.071) | +0.043 (0.032 to 0.054) |
+| JSON interpretation | 0.710 | 0.763 | 0.806 | +0.043 (0.038 to 0.047) | +0.096 (0.090 to 0.102) |
+| Infarct and ischemia category | 0.476 | 0.462 | 0.785 | +0.323 (0.262 to 0.387) | +0.309 (0.247 to 0.371) |
+| Conduction category | 0.530 | 0.525 | 0.812 | +0.288 (0.242 to 0.335) | +0.282 (0.237 to 0.328) |
+| Rhythm category | 0.905 | 0.902 | 0.922 | +0.019 (0.011 to 0.028) | +0.017 (0.009 to 0.025) |
+| Culprit artery (68 questions) | 0.588 | 0.324 | 0.397 | +0.074 (−0.044 to 0.191) | −0.191 (−0.309 to −0.074) |
+| JSON label micro-F1 / macro-F1 | 0.676 / 0.291 | 0.726 / 0.333 | 0.780 / 0.454 | | |
+| LVEF mean absolute error, points | 6.85 | 6.50 | 6.49 | | |
+
+- Decision by the pre-registered rule: **go**. Smallest difference against control over question types: −0.002.
+- Outcome questions did not move (structural heart disease, AFib risk, occlusion severity, LVEF item scores
+  within 0.01 of control; written-answer balanced accuracy: structural heart disease 0.638 to 0.656, occlusion
+  0.805 to 0.791, AFib 0.629 to 0.613, LVEF <= 40% 0.782 to 0.772, no interval computed).
+- The control's macro is below the published model's (−0.016, −0.027 to −0.006) only because of culprit artery.
+- Scored checkpoints: control `5pbrzsx0_20261223-220652/checkpoint_epoch_1.pt` (sha256 `d801b913…be57`), benchmark
+  format `7eqeqd7h_20261223-223054/checkpoint_epoch_1.pt` (sha256 `2e78cbc6…a0c8`); README and SHA256SUMS in
+  `/media/data1/models/ECG_Tokenizer/hillclimb/`.
+
 ## 5. Decisions and why
 
 | Date | Decision | Evidence |
@@ -113,6 +138,8 @@ structural heart disease margin **same**; AFib margin **stop**.
 | 2026-12-21 | Select on a training-side validation set in benchmark format, not on the internal test parquet | The MHI half of that parquet overlaps the benchmark; MHI validation split (149,177 ECGs) is not in the LLM training pool |
 | 2026-12-21 | Fit thresholds and calibrations on a patient-disjoint half of the validation split, not on training ECGs (Claude; **Robert to confirm or revert**, recorded in the pre-registration) | The model was trained on the training-split ECGs, so its scores on them do not represent unseen patients |
 | 2026-12-23 | Decode without repetition penalty and n-gram ban, 256 new tokens for JSON, in every later run | Experiment 1: macro item score +0.006 (0.004 to 0.008), no question type lower |
+| 2026-12-24 | Train every later run on the benchmark's answer format | E2 screen: macro item score +0.059 (0.048 to 0.071) against the matched control, +0.043 against the published model, no question type lower by more than 0.002 |
+| 2026-12-24 | Before a full benchmark-format run, screen the culprit-artery fix and the value of more steps (E3) | A full pass over 5.06 million questions costs about 180 GPU-hours; E2's training file held 74 skewed culprit-artery rows |
 | 2026-12-23 | Train at batch 4 with 64 accumulation steps on the 48 GB cards | Batches of 16 and 8 run out of memory: the model upcasts the full-vocabulary logits (262,145 tokens) to float32 in the loss; effective batch unchanged at 256 |
 | 2026-12-23 | Screen with two fixed 512,000-row files read once, no sampling weights, 5% warm-up | The scheduler is sized from the full dataloader, so a step cap would end the run inside warm-up; matched files make the two arms differ only in question wording and answer format |
 | 2026-12-21 | Run the published model with transformers 5.10.0 (the DeepECG_Docker pin) on the system torch | transformers 5.17 refuses embedding inputs for Gemma; with 5.10.0, 6 of 6 stored answers of the checkpoint were reproduced exactly on CPU |
@@ -136,6 +163,12 @@ with spelling ignored), answer-format mismatch between training data and benchma
 structural heart disease in 0% of sampled training ECGs), LVEF (12 distinct values, bias −3.4), AFib (never
 "moderate"), decoding ban.
 
+**Why culprit artery fell in E2 (2026-12-24, executed, label counts only).** The E2 training files held 74
+culprit-artery rows of 512,000, and the sampling weights of the published training file skewed them: 30% name
+the proximal circumflex, against 8% in the full training set (1,216 questions) and 3% in the selection set. Both
+trained arms answer "proximal circumflex" in 32 (benchmark format) and 42 (control) of 68 questions; the published
+model in 17. E3's "rare outcomes" arm trains on all 1,216 questions in their natural proportions.
+
 ## 7. Next experiments, ranked
 
 Full table with evidence and the "not worth a run" list: `experiments/literature/2026-12-21/SYNTHESIS.md`.
@@ -143,7 +176,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | # | Experiment | Cost (GPU-days) | Status |
 |---|---|---|---|
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
-| 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 10 h decoding) | **screen running** since 2026-12-23 17:06 ET (section 3) |
+| 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 8 h decoding) | **screen done 2026-12-24: go** (section 4). Full run not started: waits for E3 |
+| 2b | E3 screen: all culprit-artery and occlusion-severity questions; 2,000 more steps | 2 arms x 26 h | **running** since 2026-12-24 20:23 ET (section 3) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
