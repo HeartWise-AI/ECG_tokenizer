@@ -23,6 +23,8 @@ from deepecg_bench import parsers as P  # noqa: E402
 from deepecg_bench.tasks import load_tasks  # noqa: E402
 
 TEXT_ENDPOINTS = {"shd": "structural_heart_disease", "aco": "acs_severity", "afib_5y": "afib_risk", "lvef_le40": "lvef"}
+#: Endpoints averaged in the summary line: the three outcome targets of the campaign (HANDOFF.md, section 1).
+MEAN_ENDPOINTS = ["shd", "aco", "afib_5y"]
 
 
 def main() -> None:
@@ -127,6 +129,43 @@ def main() -> None:
             res["arms"][n_].setdefault("endpoints", {})[ep] = {"n": int(len(y)), "positives": int(y.sum()), "sens": se, "spec": sp, "bal_acc": ba, "auroc": S.auroc(y.values, score)}
             md.append(f"| {ep} | {len(y):,} ({int(y.sum())}) | {n_} | {se:.3f} | {sp:.3f} | {ba:.3f} | {S.auroc(y.values, score):.3f} |")
     md.append("")
+
+    # ---- written outcome answers: paired differences of balanced accuracy -------------------------------------
+    # One ECG per patient in the selection set, so resampling ECGs is the patient-level bootstrap. An endpoint
+    # without a positive or a negative in a replicate is left out of that replicate's mean.
+    eps = [e for e in MEAN_ENDPOINTS if e in TEXT_ENDPOINTS]
+    ys = {ep: lab[ep].reindex(ecg.index).values.astype(float) for ep in TEXT_ENDPOINTS}
+    preds = {}
+    for ep, cat in TEXT_ENDPOINTS.items():
+        known = ~np.isnan(ys[ep])
+        for n_ in names:
+            d = gens[n_][gens[n_].prompt_category == cat].set_index("waveform_name").reindex(ecg.index[known])
+            full = np.full(len(ecg), np.nan)
+            full[known] = S.text_readout(ep, d.text.values, ys[ep][known])[0]
+            preds[n_, ep] = full
+
+    def bal_acc(n_, ep, i):
+        y, pr = ys[ep][i], preds[n_, ep][i]
+        k = ~np.isnan(y)
+        return S.sens_spec(y[k], pr[k])[2]
+
+    groups = np.arange(len(ecg))
+    md += ["## Written outcome answers: differences of balanced accuracy", "",
+           "| Endpoint | " + " | ".join(f"{x} minus {y}" for x, y in pairs) + " |", "|" + "---|" * (1 + len(pairs))]
+    for ep in list(TEXT_ENDPOINTS) + ["mean of " + ", ".join(eps)]:
+        cells = []
+        for x, y in pairs:
+            if ep in TEXT_ENDPOINTS:
+                stat = lambda i, x=x, y=y, ep=ep: bal_acc(x, ep, i) - bal_acc(y, ep, i)  # noqa: E731
+            else:
+                stat = lambda i, x=x, y=y: np.nanmean([bal_acc(x, e, i) for e in eps]) - np.nanmean([bal_acc(y, e, i) for e in eps])  # noqa: E731
+            d, lo, hi = S.boot(groups, stat, a.bootstraps)
+            res["pairs"].setdefault(f"{x}-{y}", {}).setdefault("bal_acc", {})[ep] = [float(d), float(lo), float(hi)]
+            cells.append(S.fmt(d, lo, hi))
+        md.append(f"| {ep} | " + " | ".join(cells) + " |")
+    for n_ in names:
+        res["arms"][n_]["mean_bal_acc"] = float(np.nanmean([bal_acc(n_, e, groups) for e in eps]))
+    md += ["", "Mean balanced accuracy over " + ", ".join(eps) + ": " + "; ".join(f"{n_} {res['arms'][n_]['mean_bal_acc']:.3f}" for n_ in names), ""]
     with open(os.path.join(a.out, "e2_results.json"), "w") as f:
         json.dump(res, f, indent=1)
     with open(os.path.join(a.out, "e2_results.md"), "w") as f:

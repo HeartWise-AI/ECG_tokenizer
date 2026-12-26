@@ -54,3 +54,15 @@ Selection set: 4,351 ECGs (one per patient), 22,558 questions, corrected decodin
 | lvef_le40 | 721 (117) | published | 0.692 | 0.873 | 0.782 | 0.868 |
 | lvef_le40 | 721 (117) | e2_benchfmt | 0.632 | 0.912 | 0.772 | 0.872 |
 | lvef_le40 | 721 (117) | more_steps | 0.607 | 0.922 | 0.765 | 0.846 |
+
+## Written outcome answers: differences of balanced accuracy
+
+| Endpoint | more_steps minus e2_benchfmt | more_steps minus published | e2_benchfmt minus published |
+|---|---|---|---|
+| shd | 0.011 (-0.010 to 0.031) | 0.028 (0.006 to 0.051) | 0.018 (-0.004 to 0.041) |
+| aco | 0.020 (-0.001 to 0.046) | 0.007 (-0.023 to 0.040) | -0.014 (-0.042 to 0.014) |
+| afib_5y | -0.006 (-0.024 to 0.011) | -0.022 (-0.042 to -0.002) | -0.016 (-0.032 to -0.001) |
+| lvef_le40 | -0.008 (-0.037 to 0.022) | -0.018 (-0.055 to 0.018) | -0.010 (-0.047 to 0.024) |
+| mean of shd, aco, afib_5y | 0.008 (-0.003 to 0.022) | 0.004 (-0.010 to 0.019) | -0.004 (-0.017 to 0.010) |
+
+Mean balanced accuracy over shd, aco, afib_5y: published 0.690; e2_benchfmt 0.687; more_steps 0.695

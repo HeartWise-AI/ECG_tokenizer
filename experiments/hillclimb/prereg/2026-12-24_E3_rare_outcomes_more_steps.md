@@ -167,3 +167,25 @@ What the rules do not cover, reported as found:
 
 Deviation: none in the runs. The no-harm clause of the more_steps rule lacked the minimum number of questions
 (see above).
+
+### Added 2026-12-26 01:50 ET, after the decisions: intervals on the written outcome answers (descriptive)
+
+The scorer now bootstraps the balanced accuracy of the written outcome answers (same 1,000 paired patient-level
+replicates). Both tables in `experiments/hillclimb/results/E3/` were regenerated with this section added; item
+scores and their intervals are identical to the first scoring. Differences against the E2 benchmark-format
+checkpoint:
+
+| Written answer | rare_outcomes | more_steps |
+|---|---|---|
+| Structural heart disease | +0.015 (−0.003 to 0.033) | +0.011 (−0.010 to 0.031) |
+| Acute coronary occlusion | −0.031 (−0.065 to −0.002) | +0.020 (−0.001 to 0.046) |
+| AFib within 5 years | +0.013 (−0.003 to 0.028) | −0.006 (−0.024 to 0.011) |
+| LVEF 40% or less | −0.019 (−0.050 to 0.012) | −0.008 (−0.037 to 0.022) |
+| Mean of the first three | −0.001 (−0.014 to 0.012) | +0.008 (−0.003 to 0.022) |
+
+Eight comparisons, one interval excluding 0: occlusion in rare_outcomes. It has a mechanism (label counts,
+executed): with all occlusion-severity questions the share of "Yes" answers in training falls from about 13%
+(weighted draw of E2 and more_steps) to 6% (natural), and sensitivity falls from 0.60 to 0.53. The "go" decision
+for rare_outcomes stands as pre-registered. Its consequence is carried into E4 for the culprit-artery questions
+only; the occlusion-severity questions stay on the weighted draw. This is Claude's choice, made before any E4
+result and stated in the E4 pre-registration; **Robert to confirm or revert**.
