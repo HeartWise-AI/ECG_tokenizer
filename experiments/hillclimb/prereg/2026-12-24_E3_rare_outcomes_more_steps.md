@@ -168,7 +168,7 @@ What the rules do not cover, reported as found:
 Deviation: none in the runs. The no-harm clause of the more_steps rule lacked the minimum number of questions
 (see above).
 
-### Added 2026-12-26 01:50 ET, after the decisions: intervals on the written outcome answers (descriptive)
+### Added 2026-12-26 about 01:10 ET, after the decisions: intervals on the written outcome answers (descriptive)
 
 The scorer now bootstraps the balanced accuracy of the written outcome answers (same 1,000 paired patient-level
 replicates). Both tables in `experiments/hillclimb/results/E3/` were regenerated with this section added; item
@@ -185,7 +185,7 @@ checkpoint:
 
 Eight comparisons, one interval excluding 0: occlusion in rare_outcomes. It has a mechanism (label counts,
 executed): with all occlusion-severity questions the share of "Yes" answers in training falls from about 13%
-(weighted draw of E2 and more_steps) to 6% (natural), and sensitivity falls from 0.60 to 0.53. The "go" decision
+in the E2 file (10% in the more_steps file) to 6% (all questions, natural share), and sensitivity falls from 0.60 to 0.53. The "go" decision
 for rare_outcomes stands as pre-registered. Its consequence is carried into E4 for the culprit-artery questions
-only; the occlusion-severity questions stay on the weighted draw. This is Claude's choice, made before any E4
+only; the occlusion-severity questions stay on a weighted draw of 2,346 per file. This is Claude's choice, made before any E4
 result and stated in the E4 pre-registration; **Robert to confirm or revert**.
