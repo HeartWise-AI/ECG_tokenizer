@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-26 01:20 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-26 15:20 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -37,7 +37,7 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   occlusion-severity question in the training file: macro 0.790 (culprit artery 0.397 to 0.706). With 2,000 more
   steps (4,000 in all): macro 0.788. Against 0.763 for experiment 2 and 0.720 for the published model (section 4).
   The written outcome answers (structural heart disease, occlusion, AFib, LVEF 40% or less) did not improve.
-- Experiment 4 is **queued** since 2026-12-26 01:19 ET (section 3): two more 2,000-step cycles from the 4,000-step
+- Experiment 4 is **running** since 2026-12-26 15:17 ET (section 3): two more 2,000-step cycles from the 4,000-step
   checkpoint, with all culprit-artery questions.
 - Best validation checkpoints so far (screens, not locked, not tested on DeepECG-Bench):
   `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt` (0.790) and `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt` (0.788).
@@ -59,12 +59,13 @@ before any training): two more cycles of 2,000 steps in the benchmark format fro
 
 | What | Where | How to look | Ends with |
 |---|---|---|---|
-| Chain: trains cycle 3, then cycle 4, on one card. **Queued 2026-12-26 01:19 ET; waiting for a free card among 1, 2, 3** (all three were in use by other people's jobs) | tmux `e4_chain` | `tail -c 2000 .../runs/E4_chain/chain.log` | `E4_CYCLE_TRAINED 3`, `E4_CYCLE_TRAINED 4`, `E4_CHAIN_DONE` |
+| Chain: trains cycle 3, then cycle 4, on one card. **Cycle 3 training since 2026-12-26 15:17 ET on GPU 1**, W&B run `fepo1gfw` (queued 01:19 ET; a first start at 15:08 ET ran out of memory within 2 minutes because another job took the same card at the same moment: log `chain_attempt1_out_of_memory_at_start.log`, nothing trained, its empty folder removed) | tmux `e4_chain` | `tail -c 2000 .../runs/E4_chain/chain.log` | `E4_CYCLE_TRAINED 3`, `E4_CYCLE_TRAINED 4`, `E4_CHAIN_DONE` |
 | Decoding of each cycle's checkpoint on the selection set: queued by the chain, 5 minutes after the cycle's training ends, on any free card among 1, 2, 3 | tmux `e4_dec3`, `e4_dec4` (created by the chain) | `.../runs/E4_chain/cycle3_readout.log`, `cycle4_readout.log` | `E2_READOUT_DONE` |
 | Scoring waiter (CPU): cycle 3 against E3 "more steps", cycle 4 against cycle 3 | tmux `e4_score` | `.../runs/E4_chain/e4_score.log`; tables in `experiments/hillclimb/results/E4/cycle<K>/` | `E4_SCORE_DONE` |
 
-- Time once a card is free (estimate from E2 and E3): 18 hours of training per cycle, 8 hours of decoding per
-  cycle on another card (or on the same card after the chain).
+- Expected (estimate from E2 and E3: 18 hours of training per cycle, 8 hours of decoding per cycle on another
+  card, or on the same card after the chain): cycle 3 trained 2026-12-27 about 09:15 ET, cycle 4 trained
+  2026-12-28 about 03:15 ET, scored 2026-12-28 between 11:30 and 19:30 ET.
 - If the chain stops: `E4_CHAIN_FAILED` or `GPU_JOB_DONE rc=1` in `chain.log`. Restart from the last finished
   cycle: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e4_chain.sh <checkpoint of the last finished cycle, from runs/E4_chain/cycle<K>/checkpoint_path.txt> <remaining cycles>`
   (in tmux, with `| tee -a .../runs/E4_chain/chain.log`). The scoring waiter does not notice a training crash:
@@ -232,7 +233,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
 | 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 8 h decoding) | **screen done 2026-12-24: go** (section 4). Full run not started: waits for E3 |
 | 2b | E3 screen: all culprit-artery and occlusion-severity questions; 2,000 more steps | 2 arms x 26 h | **done 2026-12-26: both go** (section 4) |
-| 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **queued** 2026-12-26 01:19 ET, waiting for a free card (section 3) |
+| 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **running** since 2026-12-26 15:17 ET on GPU 1 (section 3) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
