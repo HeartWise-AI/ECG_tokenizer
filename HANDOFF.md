@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-26 01:03 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-26 01:20 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -37,6 +37,8 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   occlusion-severity question in the training file: macro 0.790 (culprit artery 0.397 to 0.706). With 2,000 more
   steps (4,000 in all): macro 0.788. Against 0.763 for experiment 2 and 0.720 for the published model (section 4).
   The written outcome answers (structural heart disease, occlusion, AFib, LVEF 40% or less) did not improve.
+- Experiment 4 is **queued** since 2026-12-26 01:19 ET (section 3): two more 2,000-step cycles from the 4,000-step
+  checkpoint, with all culprit-artery questions.
 - Best validation checkpoints so far (screens, not locked, not tested on DeepECG-Bench):
   `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt` (0.790) and `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt` (0.788).
 - **Bug found and fixed (2026-12-23):** on the warm-start path the frozen ECG encoder ran in training mode, so its
@@ -50,9 +52,26 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-**Nothing of this campaign is running** (2026-12-26 01:15 ET). The experiment 3 screen ended 2026-12-26 00:48 ET
-(section 4). Cards 1 and 3 have been held since then by processes of another user or container (about 6 GB each,
-not visible from this session); the queue script treats them as busy.
+Experiment 4 (pre-registered in `experiments/hillclimb/prereg/2026-12-26_E4_chain_cycles.md`, commit `0306bcd`,
+before any training): two more cycles of 2,000 steps in the benchmark format from the E3 "more steps" checkpoint
+(6,000 and 8,000 steps), each training file with all culprit-artery questions. Logs in
+`/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E4_chain/`.
+
+| What | Where | How to look | Ends with |
+|---|---|---|---|
+| Chain: trains cycle 3, then cycle 4, on one card. **Queued 2026-12-26 01:19 ET; waiting for a free card among 1, 2, 3** (all three were in use by other people's jobs) | tmux `e4_chain` | `tail -c 2000 .../runs/E4_chain/chain.log` | `E4_CYCLE_TRAINED 3`, `E4_CYCLE_TRAINED 4`, `E4_CHAIN_DONE` |
+| Decoding of each cycle's checkpoint on the selection set: queued by the chain, 5 minutes after the cycle's training ends, on any free card among 1, 2, 3 | tmux `e4_dec3`, `e4_dec4` (created by the chain) | `.../runs/E4_chain/cycle3_readout.log`, `cycle4_readout.log` | `E2_READOUT_DONE` |
+| Scoring waiter (CPU): cycle 3 against E3 "more steps", cycle 4 against cycle 3 | tmux `e4_score` | `.../runs/E4_chain/e4_score.log`; tables in `experiments/hillclimb/results/E4/cycle<K>/` | `E4_SCORE_DONE` |
+
+- Time once a card is free (estimate from E2 and E3): 18 hours of training per cycle, 8 hours of decoding per
+  cycle on another card (or on the same card after the chain).
+- If the chain stops: `E4_CHAIN_FAILED` or `GPU_JOB_DONE rc=1` in `chain.log`. Restart from the last finished
+  cycle: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e4_chain.sh <checkpoint of the last finished cycle, from runs/E4_chain/cycle<K>/checkpoint_path.txt> <remaining cycles>`
+  (in tmux, with `| tee -a .../runs/E4_chain/chain.log`). The scoring waiter does not notice a training crash:
+  restart it too (`bash scripts/hillclimb/e4_score_when_done.sh 3 4`).
+- After `E4_SCORE_DONE`: apply the rule of the pre-registration as written (a cycle is kept if macro +0.005 with
+  the interval above 0, no question type with at least 30 questions lower by more than 0.02, mean outcome balanced
+  accuracy not lower by more than 0.010), log here, on Notion and in the tracker.
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
 RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Every launcher of this
@@ -60,7 +79,7 @@ campaign (`e1_launch.sh`, `e2_train.sh`, `e2_readout.sh`) refuses to start when 
 or names card 0.
 
 Outputs (owner-only) under `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/`: `E1_e4dw86nh/`,
-`E2_screen/{control,benchfmt}/`, `E3_screen/{rare_outcomes,more_steps}/`.
+`E2_screen/{control,benchfmt}/`, `E3_screen/{rare_outcomes,more_steps}/`, `E4_chain/`.
 
 ## 4. Results
 
@@ -154,6 +173,11 @@ Written outcome answers, balanced accuracy (sensitivity), no interval computed:
 - Occlusion sensitivity fell in "rare outcomes" (0.60 to 0.53) although it trained on nine times more
   occlusion-severity questions.
 - Dose: 2,000 steps +0.043 over the published model, 4,000 steps +0.068.
+- Intervals on the written outcome answers, added after the decisions (differences against E2): occlusion
+  −0.031 (−0.065 to −0.002) in "rare outcomes" and +0.020 (−0.001 to 0.046) in "more steps"; every other
+  outcome interval includes 0; mean of structural heart disease, occlusion and AFib: −0.001 (−0.014 to 0.012)
+  and +0.008 (−0.003 to 0.022). The share of "Yes" occlusion answers in training was 13% in the E2 file, 10% in
+  the "more steps" file and 6% with all questions.
 - Scored checkpoints: `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt` (sha256 `5b857ecc…fa2f`),
   `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt` (sha256 `307c5262…eff8`).
 
@@ -167,6 +191,8 @@ Written outcome answers, balanced accuracy (sensitivity), no interval computed:
 | 2026-12-23 | Decode without repetition penalty and n-gram ban, 256 new tokens for JSON, in every later run | Experiment 1: macro item score +0.006 (0.004 to 0.008), no question type lower |
 | 2026-12-24 | Train every later run on the benchmark's answer format | E2 screen: macro item score +0.059 (0.048 to 0.071) against the matched control, +0.043 against the published model, no question type lower by more than 0.002 |
 | 2026-12-26 | Every later training file holds all culprit-artery and occlusion-severity questions; a longer benchmark-format run is the next model | E3 screen: culprit artery +0.309 (0.176 to 0.441) with no other question type lower by more than 0.005; 2,000 more steps +0.025 macro (0.016 to 0.036) |
+| 2026-12-26 | E4 takes whole only the culprit-artery questions; occlusion-severity questions stay at 2,346 per file, drawn by weight from all of them (Claude; **Robert to confirm or revert**, recorded in the E4 pre-registration) | The arm with all occlusion-severity questions lost 0.031 (0.002 to 0.065) of occlusion balanced accuracy; "Yes" share 13% to 6% |
+| 2026-12-26 | Continue the 4,000-step checkpoint in cycles of 2,000 steps with a restarted schedule, not one long run | The trainer's restart is weights-only, so a long run cannot resume; E3 showed that a restarted cycle adds to the previous one; a cycle is an 18-hour job |
 | 2026-12-24 | Before a full benchmark-format run, screen the culprit-artery fix and the value of more steps (E3) | A full pass over 5.06 million questions costs about 180 GPU-hours; E2's training file held 74 skewed culprit-artery rows |
 | 2026-12-23 | Train at batch 4 with 64 accumulation steps on the 48 GB cards | Batches of 16 and 8 run out of memory: the model upcasts the full-vocabulary logits (262,145 tokens) to float32 in the loss; effective batch unchanged at 256 |
 | 2026-12-23 | Screen with two fixed 512,000-row files read once, no sampling weights, 5% warm-up | The scheduler is sized from the full dataloader, so a step cap would end the run inside warm-up; matched files make the two arms differ only in question wording and answer format |
@@ -206,6 +232,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
 | 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 8 h decoding) | **screen done 2026-12-24: go** (section 4). Full run not started: waits for E3 |
 | 2b | E3 screen: all culprit-artery and occlusion-severity questions; 2,000 more steps | 2 arms x 26 h | **done 2026-12-26: both go** (section 4) |
+| 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **queued** 2026-12-26 01:19 ET, waiting for a free card (section 3) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
@@ -216,6 +243,9 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | Question | Why it is his | Asked on |
 |---|---|---|
+| Lock and test on DeepECG-Bench? After E4 there will be a candidate checkpoint (best so far on validation: macro item score 0.790 against 0.720 published) | The test set is read once per locked model, and the targets in section 1 are still "proposed" | 2026-12-26 |
+| E3 "more steps" rule: does the loss on the pericarditis category (5 questions) count? | The rule as written lacked the "at least 30 questions" clause | 2026-12-26 |
+| Confirm or revert: E4 keeps occlusion-severity questions on a weighted draw instead of taking all of them (E3 consequence) | Departs from a pre-registered consequence | 2026-12-26 |
 | Which GPUs, from when (or the H200 node), for the training runs? | Experiment 1 took a free card by itself; GPU 0 is kept free at his request | 2026-12-21 |
 | LVEF linear correction: keep it (lower error, the rule says go) or drop it (fewer answers within 5 points, which the benchmark's item score rewards)? | A pre-registered rule gives an outcome he may want to amend before the benchmark test | 2026-12-23 |
 | Is a classifier head on the frozen tokenizer writing into the prompt still one model? | Changes the paper's claim | 2026-12-21 |
