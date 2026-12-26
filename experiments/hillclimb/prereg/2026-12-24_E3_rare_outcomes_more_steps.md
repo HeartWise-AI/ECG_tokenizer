@@ -103,3 +103,67 @@ smoke checkpoint was deleted.
 ## Amendments (Robert only, dated, before the result exists)
 
 None.
+
+## Result and decision (2026-12-26, written after the run)
+
+Runs: rare_outcomes on GPU 1 (W&B `tdzbmnq5`), training 2026-12-24 20:23 ET to 2026-12-25 14:33 ET, decoding
+until 2026-12-26 00:44 ET; more_steps on GPU 3 (W&B `a3ly9lb4`), training 2026-12-24 20:26 ET to 2026-12-25
+14:36 ET, decoding until 23:35 ET. Scored 2026-12-26 00:48 ET. Tables:
+`experiments/hillclimb/results/E3/<arm>/e2_results.md` and `.json`.
+
+Scored checkpoints (end of the single pass), under
+`/media/data1/models/ECG_Tokenizer/hillclimb/ECG_Tokenizer_LLM_Finetuning/ECG_tokenizer_MedGemma/`:
+- rare_outcomes: `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt`, sha256
+  `5b857ecc5550197b23a6c8a8c5c2054fabdfdf92be0928823ae2537415bcfa2f`
+- more_steps: `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt`, sha256
+  `307c52625622cc59e0502dff8cffdfedc734fade717612878d3c9624137eeff8`
+
+Selection set: 4,351 ECGs, 22,558 questions, all decoded in both arms. Differences are against the E2
+benchmark-format checkpoint (e2_benchfmt), with 95% intervals from 1,000 paired patient-level bootstraps.
+
+| Measure | published | e2_benchfmt | rare_outcomes | rare_outcomes minus e2_benchfmt | more_steps | more_steps minus e2_benchfmt |
+|---|---|---|---|---|---|---|
+| Macro item score | 0.720 | 0.763 | 0.790 | +0.027 (0.017 to 0.039) | 0.788 | +0.025 (0.016 to 0.036) |
+| Culprit artery (n = 68) | 0.588 | 0.397 | 0.706 | +0.309 (0.176 to 0.441) | 0.559 | +0.162 (0.044 to 0.294) |
+| AFib risk | 0.683 | 0.683 | 0.694 | +0.011 (−0.000 to 0.022) | 0.741 | +0.058 (0.045 to 0.071) |
+| Classification | 0.729 | 0.741 | 0.736 | −0.005 (−0.011 to 0.002) | 0.769 | +0.028 (0.019 to 0.036) |
+| LVEF | 0.656 | 0.678 | 0.677 | −0.001 (−0.025 to 0.021) | 0.705 | +0.026 (0.000 to 0.053) |
+| JSON interpretation | 0.710 | 0.806 | 0.807 | +0.001 (−0.002 to 0.004) | 0.811 | +0.005 (0.002 to 0.009) |
+| Infarct and ischemia category | 0.476 | 0.785 | 0.804 | +0.019 (−0.007 to 0.046) | 0.799 | +0.014 (−0.014 to 0.044) |
+| Structural heart disease | 0.679 | 0.685 | 0.694 | +0.009 (−0.008 to 0.026) | 0.698 | +0.013 (−0.006 to 0.031) |
+| Occlusion severity | 0.952 | 0.951 | 0.954 | +0.004 (−0.005 to 0.013) | 0.952 | +0.001 (−0.007 to 0.009) |
+| Pericarditis category (n = 5, not in the macro) | 1.000 | 1.000 | 1.000 | 0.000 | 0.933 | −0.067 (−0.200 to 0.000) |
+| JSON label micro-F1 / macro-F1 | 0.676 / 0.291 | 0.780 / 0.454 | 0.781 / 0.460 | | 0.784 / 0.468 | |
+| LVEF mean absolute error, points; within 5 points | 6.85; 0.581 | 6.49; 0.603 | 6.55; 0.591 | | 6.16; 0.653 | |
+
+Against the published model: rare_outcomes +0.070 (0.059 to 0.082), more_steps +0.068 (0.056 to 0.080).
+
+**rare_outcomes: go.** Culprit artery +0.309 with the interval above 0 (rule: at least +0.10), macro not lower
+(+0.027), and the largest loss on another question type is 0.005 (classification). Every later training file
+holds all culprit-artery and occlusion-severity questions. The macro gain is almost entirely culprit artery
+(0.309 / 13 question types = 0.024).
+
+**more_steps: go with a named loss, as the rule is written.** Macro +0.025 with the interval above 0 (rule: at
+least +0.010). The only question type lower by more than 0.02 is the pericarditis category: 5 questions, one
+answer changed, interval reaching 0. The rule as written did not repeat the "at least 30 questions" clause of
+E2, so the loss is named here and not waved away; **Robert may rule that it does not count**. Among the question
+types with at least 30 questions the largest loss is 0.003. A longer benchmark-format run is the next model.
+
+What the rules do not cover, reported as found:
+- **Culprit artery.** The two arms answer "proximal circumflex" in 3 and 4 of 68 questions (E2 benchmark-format
+  arm 32, published 17, reference 2), and name the reference segment in 21 and 20 (E2 12, published 15). The new
+  draw of more_steps, with near-natural label proportions, restores most of it without the extra rows.
+- **The AFib item-score gain of more_steps is a shift toward the majority answer, not better discrimination.**
+  It answers "low" in 81% of questions (E2 arm 70%, reference 78%); written-answer sensitivity falls from 0.473
+  to 0.355 and balanced accuracy from 0.613 to 0.607.
+- **Written outcome answers did not improve, and occlusion fell in rare_outcomes** (balanced accuracy; no
+  interval computed): occlusion 0.791 to 0.760 (sensitivity 0.600 to 0.529) in rare_outcomes despite nine times
+  more occlusion-severity questions, 0.811 in more_steps; structural heart disease 0.656 to 0.671 and 0.666;
+  LVEF 40% or less 0.772 to 0.754 and 0.765, with the AUROC of the written number falling from 0.872 to 0.856
+  and 0.846 while the LVEF error improves in more_steps.
+- Dose: 2,000 steps gave +0.043 over the published model, 4,000 steps +0.068. The second 2,000 steps add about
+  0.6 of the first.
+- The selection set has now been read by four trained checkpoints. Nothing was run on DeepECG-Bench.
+
+Deviation: none in the runs. The no-harm clause of the more_steps rule lacked the minimum number of questions
+(see above).
