@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-29 09:14 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-29 10:32 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -55,17 +55,8 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-Experiment 5 (pre-registered in `experiments/hillclimb/prereg/2026-12-29_E5_candidate_probability_readout.md`,
-commit `19e0420`): inference only. The E4 candidate (cycle 3) is decoded on the threshold-fitting half of the
-validation split, so that the Yes/No probability readout of the outcome questions can be fitted and compared
-with its written answers on the selection set.
-
-| What | Where | How to look | Ends with |
-|---|---|---|---|
-| Fitting-half pass of the candidate (outcome questions only, 5,383 generations, about 2 hours), on GPU 2 since 2026-12-29 09:12 ET | tmux `e5_fit` | `tail -c 1500 /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E5_candidate_cycle3/fit_readout.log` | `E2_READOUT_DONE` |
-| Scoring waiter (CPU) | tmux `e5_score` | `.../runs/E5_candidate_cycle3/e5_score.log`; table in `experiments/hillclimb/results/E5/` | `E5_SCORE_DONE` |
-
-No training is running or queued. Experiment 4 ended 2026-12-29 09:05 ET (section 4).
+**Nothing of this campaign is running or queued** (2026-12-29 10:35 ET). Experiment 5 ended at 10:30 ET
+(section 4). The next step waits for Robert's decisions (section 8).
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
 RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Every launcher of this
@@ -201,6 +192,25 @@ Same selection set, decoding and bootstraps. Full tables: `experiments/hillclimb
   0.923, 0.911, 0.883, 0.900, 0.903; AFib 0.577, 0.610, 0.610, 0.583, 0.593; LVEF 40% or less 0.803, 0.784, 0.773,
   0.754, 0.793; descriptive, no threshold fitted).
 
+### Experiment 5 (2026-12-29): Yes/No probability readout of the outcome questions on the candidate
+
+Inference only. Thresholds fitted on the threshold-fitting half, applied to the selection set. Balanced accuracy;
+full table: `experiments/hillclimb/results/E5/e5_results.md`.
+
+| Outcome | Candidate, written | Candidate, probability | Probability minus written | Published, written | Published, probability |
+|---|---|---|---|---|---|
+| Structural heart disease | 0.657 | 0.686 | +0.028 (0.004 to 0.053) | 0.638 | 0.661 |
+| Acute coronary occlusion | 0.809 | 0.811 | +0.002 (−0.024 to 0.033) | 0.805 | 0.851 |
+| AFib within 5 years | 0.588 | 0.545 | −0.043 (−0.071 to −0.016) | 0.629 | 0.558 |
+| LVEF 40% or less (descriptive) | 0.737 | 0.688 | −0.049 (−0.101 to 0.007) | 0.782 | 0.714 |
+| Mean of the first three | 0.685 | 0.681 | −0.004 (−0.020 to 0.012) | 0.690 | 0.690 |
+
+- Decisions by the pre-registered rule: structural heart disease **go as a readout**, occlusion **same**, AFib
+  **stop**.
+- The probability readout does not recover the outcome questions: over the three outcomes it is level with the
+  written answers of the candidate and of the published model. The outcome questions are limited by the ranking
+  the model can produce, not by the answer format or the decision point.
+
 ## 5. Decisions and why
 
 | Date | Decision | Evidence |
@@ -213,6 +223,7 @@ Same selection set, decoding and bootstraps. Full tables: `experiments/hillclimb
 | 2026-12-26 | Every later training file holds all culprit-artery and occlusion-severity questions; a longer benchmark-format run is the next model | E3 screen: culprit artery +0.309 (0.176 to 0.441) with no other question type lower by more than 0.005; 2,000 more steps +0.025 macro (0.016 to 0.036) |
 | 2026-12-29 | Stop adding steps in this recipe; the 6,000-step checkpoint is the candidate to lock | E4: cycle 3 +0.014 macro (0.004 to 0.024), cycle 4 −0.004 (−0.011 to 0.003) with the outcome answers falling |
 | 2026-12-29 | Benchmark-format training does not improve the outcome questions; the next gain there has to come from the readout or from new information | The AUROC of the Yes/No probability is flat from the published model to 8,000 steps for all four outcomes |
+| 2026-12-29 | The outcome questions need new information, not another readout: the next experiment for them is #3 (classifier findings in the prompt) or a change of training target (#4), both waiting for Robert | E5: probability readout −0.004 (−0.020 to 0.012) on the mean outcome balanced accuracy of the candidate; probability AUROC flat across all checkpoints |
 | 2026-12-26 | E4 takes whole only the culprit-artery questions; occlusion-severity questions stay at 2,346 per file, drawn by weight from all of them (Claude; **Robert to confirm or revert**, recorded in the E4 pre-registration) | The arm with all occlusion-severity questions lost 0.031 (0.002 to 0.065) of occlusion balanced accuracy; "Yes" share 13% to 6% |
 | 2026-12-26 | Continue the 4,000-step checkpoint in cycles of 2,000 steps with a restarted schedule, not one long run | The trainer's restart is weights-only, so a long run cannot resume; E3 showed that a restarted cycle adds to the previous one; a cycle is an 18-hour job |
 | 2026-12-24 | Before a full benchmark-format run, screen the culprit-artery fix and the value of more steps (E3) | A full pass over 5.06 million questions costs about 180 GPU-hours; E2's training file held 74 skewed culprit-artery rows |
@@ -255,7 +266,7 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 8 h decoding) | **screen done 2026-12-24: go** (section 4). Full run not started: waits for E3 |
 | 2b | E3 screen: all culprit-artery and occlusion-severity questions; 2,000 more steps | 2 arms x 26 h | **done 2026-12-26: both go** (section 4) |
 | 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **done 2026-12-29**: 6,000 steps kept (macro 0.802), 8,000 not kept (section 4) |
-| 2d | E5: Yes/No probability readout of the outcome questions on the candidate (inference only) | 2 h | **running** since 2026-12-29 09:12 ET (section 3) |
+| 2d | E5: Yes/No probability readout of the outcome questions on the candidate (inference only) | 1.3 h | **done 2026-12-29**: structural heart disease go, occlusion same, AFib stop; mean unchanged (section 4) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
