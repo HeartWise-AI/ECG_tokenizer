@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-26 15:20 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-29 09:14 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -37,10 +37,13 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
   occlusion-severity question in the training file: macro 0.790 (culprit artery 0.397 to 0.706). With 2,000 more
   steps (4,000 in all): macro 0.788. Against 0.763 for experiment 2 and 0.720 for the published model (section 4).
   The written outcome answers (structural heart disease, occlusion, AFib, LVEF 40% or less) did not improve.
-- Experiment 4 is **running** since 2026-12-26 15:17 ET (section 3): two more 2,000-step cycles from the 4,000-step
-  checkpoint, with all culprit-artery questions.
-- Best validation checkpoints so far (screens, not locked, not tested on DeepECG-Bench):
-  `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt` (0.790) and `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt` (0.788).
+- **Experiment 4 finished 2026-12-29 09:05 ET: the 6,000-step checkpoint is kept and is the candidate to lock**
+  (`fepo1gfw_20261226-201755/checkpoint_epoch_1.pt`, sha256 `c72bc8f3…01b3`): macro item score 0.802 on the
+  selection set, against 0.720 for the published model (+0.082, 0.071 to 0.093). The 8,000-step checkpoint is not
+  kept; more steps in this recipe are stopped. The written outcome answers got slightly worse with every cycle;
+  the model's Yes/No probability did not change (section 4). Not tested on DeepECG-Bench.
+- Earlier checkpoints of the campaign: `tdzbmnq5_20261225-012355` (0.790), `a3ly9lb4_20261225-012635` (0.788),
+  `7eqeqd7h_20261223-223054` (0.763); README and SHA256SUMS in `/media/data1/models/ECG_Tokenizer/hillclimb/`.
 - **Bug found and fixed (2026-12-23):** on the warm-start path the frozen ECG encoder ran in training mode, so its
   BatchNorm statistics drifted. The published model is not affected; the earlier warm-start model `2wjwbk0b` is
   (section 6). Every continuation run made before commit `52a44c3` should be read with that in mind.
@@ -52,27 +55,17 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-Experiment 4 (pre-registered in `experiments/hillclimb/prereg/2026-12-26_E4_chain_cycles.md`, commit `0306bcd`,
-before any training): two more cycles of 2,000 steps in the benchmark format from the E3 "more steps" checkpoint
-(6,000 and 8,000 steps), each training file with all culprit-artery questions. Logs in
-`/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E4_chain/`.
+Experiment 5 (pre-registered in `experiments/hillclimb/prereg/2026-12-29_E5_candidate_probability_readout.md`,
+commit `19e0420`): inference only. The E4 candidate (cycle 3) is decoded on the threshold-fitting half of the
+validation split, so that the Yes/No probability readout of the outcome questions can be fitted and compared
+with its written answers on the selection set.
 
 | What | Where | How to look | Ends with |
 |---|---|---|---|
-| Chain: trains cycle 3, then cycle 4, on one card. **Cycle 3 training since 2026-12-26 15:17 ET on GPU 1**, W&B run `fepo1gfw` (queued 01:19 ET; a first start at 15:08 ET ran out of memory within 2 minutes because another job took the same card at the same moment: log `chain_attempt1_out_of_memory_at_start.log`, nothing trained, its empty folder removed) | tmux `e4_chain` | `tail -c 2000 .../runs/E4_chain/chain.log` | `E4_CYCLE_TRAINED 3`, `E4_CYCLE_TRAINED 4`, `E4_CHAIN_DONE` |
-| Decoding of each cycle's checkpoint on the selection set: queued by the chain, 5 minutes after the cycle's training ends, on any free card among 1, 2, 3 | tmux `e4_dec3`, `e4_dec4` (created by the chain) | `.../runs/E4_chain/cycle3_readout.log`, `cycle4_readout.log` | `E2_READOUT_DONE` |
-| Scoring waiter (CPU): cycle 3 against E3 "more steps", cycle 4 against cycle 3 | tmux `e4_score` | `.../runs/E4_chain/e4_score.log`; tables in `experiments/hillclimb/results/E4/cycle<K>/` | `E4_SCORE_DONE` |
+| Fitting-half pass of the candidate (outcome questions only, 5,383 generations, about 2 hours), on GPU 2 since 2026-12-29 09:12 ET | tmux `e5_fit` | `tail -c 1500 /media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/E5_candidate_cycle3/fit_readout.log` | `E2_READOUT_DONE` |
+| Scoring waiter (CPU) | tmux `e5_score` | `.../runs/E5_candidate_cycle3/e5_score.log`; table in `experiments/hillclimb/results/E5/` | `E5_SCORE_DONE` |
 
-- Expected (estimate from E2 and E3: 18 hours of training per cycle, 8 hours of decoding per cycle on another
-  card, or on the same card after the chain): cycle 3 trained 2026-12-27 about 09:15 ET, cycle 4 trained
-  2026-12-28 about 03:15 ET, scored 2026-12-28 between 11:30 and 19:30 ET.
-- If the chain stops: `E4_CHAIN_FAILED` or `GPU_JOB_DONE rc=1` in `chain.log`. Restart from the last finished
-  cycle: `bash scripts/hillclimb/run_when_gpu_free.sh 1,2,3 bash scripts/hillclimb/e4_chain.sh <checkpoint of the last finished cycle, from runs/E4_chain/cycle<K>/checkpoint_path.txt> <remaining cycles>`
-  (in tmux, with `| tee -a .../runs/E4_chain/chain.log`). The scoring waiter does not notice a training crash:
-  restart it too (`bash scripts/hillclimb/e4_score_when_done.sh 3 4`).
-- After `E4_SCORE_DONE`: apply the rule of the pre-registration as written (a cycle is kept if macro +0.005 with
-  the interval above 0, no question type with at least 30 questions lower by more than 0.02, mean outcome balanced
-  accuracy not lower by more than 0.010), log here, on Notion and in the tracker.
+No training is running or queued. Experiment 4 ended 2026-12-29 09:05 ET (section 4).
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
 RADAR rerun, until Robert says otherwise; this covers queued jobs, waiters and restarts). Every launcher of this
@@ -80,7 +73,8 @@ campaign (`e1_launch.sh`, `e2_train.sh`, `e2_readout.sh`) refuses to start when 
 or names card 0.
 
 Outputs (owner-only) under `/media/data1/datasets/ECG_Tokenizer/hillclimb_benchfmt/runs/`: `E1_e4dw86nh/`,
-`E2_screen/{control,benchfmt}/`, `E3_screen/{rare_outcomes,more_steps}/`, `E4_chain/`.
+`E2_screen/{control,benchfmt}/`, `E3_screen/{rare_outcomes,more_steps}/`, `E4_chain/{cycle3,cycle4}/`,
+`E5_candidate_cycle3/`.
 
 ## 4. Results
 
@@ -182,6 +176,31 @@ Written outcome answers, balanced accuracy (sensitivity), no interval computed:
 - Scored checkpoints: `tdzbmnq5_20261225-012355/checkpoint_epoch_1.pt` (sha256 `5b857ecc…fa2f`),
   `a3ly9lb4_20261225-012635/checkpoint_epoch_1.pt` (sha256 `307c5262…eff8`).
 
+### Experiment 4 (2026-12-29): two more cycles of 2,000 steps (6,000 and 8,000 steps)
+
+Same selection set, decoding and bootstraps. Full tables: `experiments/hillclimb/results/E4/cycle<K>/e2_results.md`.
+
+| Measure | Published | 4,000 steps (E3) | 6,000 steps (cycle 3) | Cycle 3 minus 4,000 steps | 8,000 steps (cycle 4) | Cycle 4 minus cycle 3 |
+|---|---|---|---|---|---|---|
+| Macro item score | 0.720 | 0.788 | 0.802 | +0.014 (0.004 to 0.024) | 0.798 | −0.004 (−0.011 to 0.003) |
+| Culprit artery (68 questions) | 0.588 | 0.559 | 0.721 | +0.162 (0.059 to 0.279) | 0.691 | −0.029 (−0.103 to 0.044) |
+| JSON label micro-F1 / macro-F1 | 0.676 / 0.291 | 0.784 / 0.468 | 0.786 / 0.467 | | 0.784 / 0.463 | |
+| LVEF mean absolute error, points | 6.85 | 6.16 | 6.19 | | 6.52 | |
+| Written outcome answers, mean balanced accuracy (structural heart disease, occlusion, AFib) | 0.690 | 0.695 | 0.685 | −0.0097 (−0.020 to 0.001) | 0.668 | −0.016 (−0.031 to −0.002) |
+| AFib within 5 years, balanced accuracy | 0.629 | 0.607 | 0.588 | −0.018 (−0.032 to −0.005) | 0.578 | −0.010 (−0.025 to 0.004) |
+| LVEF 40% or less, balanced accuracy | 0.782 | 0.765 | 0.737 | −0.028 (−0.065 to 0.010) | 0.694 | −0.043 (−0.079 to −0.009) |
+| Occlusion, balanced accuracy | 0.805 | 0.811 | 0.809 | −0.002 (−0.021 to 0.017) | 0.770 | −0.040 (−0.076 to −0.009) |
+
+- Decisions by the pre-registered rule: cycle 3 **kept** (the outcome clause passes by 0.0003); cycle 4 **not
+  kept**. Cycle 3 is carried forward; the chain stops.
+- Against the published model, cycle 3 is +0.082 (0.071 to 0.093) on the macro item score, −0.040 (−0.060 to
+  −0.022) on AFib balanced accuracy and −0.045 (−0.087 to −0.008) on LVEF 40% or less.
+- The written outcome answers move toward the majority answer with every cycle (share of "low" AFib answers
+  0.69, 0.70, 0.81, 0.84, 0.85 for published, 2,000, 4,000, 6,000, 8,000 steps; reference 0.78), while the AUROC of
+  the model's Yes/No probability stays flat (structural heart disease 0.730, 0.737, 0.731, 0.737, 0.735; occlusion
+  0.923, 0.911, 0.883, 0.900, 0.903; AFib 0.577, 0.610, 0.610, 0.583, 0.593; LVEF 40% or less 0.803, 0.784, 0.773,
+  0.754, 0.793; descriptive, no threshold fitted).
+
 ## 5. Decisions and why
 
 | Date | Decision | Evidence |
@@ -192,6 +211,8 @@ Written outcome answers, balanced accuracy (sensitivity), no interval computed:
 | 2026-12-23 | Decode without repetition penalty and n-gram ban, 256 new tokens for JSON, in every later run | Experiment 1: macro item score +0.006 (0.004 to 0.008), no question type lower |
 | 2026-12-24 | Train every later run on the benchmark's answer format | E2 screen: macro item score +0.059 (0.048 to 0.071) against the matched control, +0.043 against the published model, no question type lower by more than 0.002 |
 | 2026-12-26 | Every later training file holds all culprit-artery and occlusion-severity questions; a longer benchmark-format run is the next model | E3 screen: culprit artery +0.309 (0.176 to 0.441) with no other question type lower by more than 0.005; 2,000 more steps +0.025 macro (0.016 to 0.036) |
+| 2026-12-29 | Stop adding steps in this recipe; the 6,000-step checkpoint is the candidate to lock | E4: cycle 3 +0.014 macro (0.004 to 0.024), cycle 4 −0.004 (−0.011 to 0.003) with the outcome answers falling |
+| 2026-12-29 | Benchmark-format training does not improve the outcome questions; the next gain there has to come from the readout or from new information | The AUROC of the Yes/No probability is flat from the published model to 8,000 steps for all four outcomes |
 | 2026-12-26 | E4 takes whole only the culprit-artery questions; occlusion-severity questions stay at 2,346 per file, drawn by weight from all of them (Claude; **Robert to confirm or revert**, recorded in the E4 pre-registration) | The arm with all occlusion-severity questions lost 0.031 (0.002 to 0.065) of occlusion balanced accuracy; "Yes" share 13% to 6% |
 | 2026-12-26 | Continue the 4,000-step checkpoint in cycles of 2,000 steps with a restarted schedule, not one long run | The trainer's restart is weights-only, so a long run cannot resume; E3 showed that a restarted cycle adds to the previous one; a cycle is an 18-hour job |
 | 2026-12-24 | Before a full benchmark-format run, screen the culprit-artery fix and the value of more steps (E3) | A full pass over 5.06 million questions costs about 180 GPU-hours; E2's training file held 74 skewed culprit-artery rows |
@@ -233,7 +254,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | 1 | Decoding and readout fixes on the frozen model | 0.7 | pre-registered (`experiments/hillclimb/prereg/2026-12-21_E1_decoding_readout.md`); **done 2026-12-23** (section 4): corrected decoding adopted, occlusion margin adopted as a readout, AFib margin stopped |
 | 2 | Train on the benchmark's answer format | screen: 2 arms x (18 h training + 8 h decoding) | **screen done 2026-12-24: go** (section 4). Full run not started: waits for E3 |
 | 2b | E3 screen: all culprit-artery and occlusion-severity questions; 2,000 more steps | 2 arms x 26 h | **done 2026-12-26: both go** (section 4) |
-| 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **running** since 2026-12-26 15:17 ET on GPU 1 (section 3) |
+| 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **done 2026-12-29**: 6,000 steps kept (macro 0.802), 8,000 not kept (section 4) |
+| 2d | E5: Yes/No probability readout of the outcome questions on the candidate (inference only) | 2 h | **running** since 2026-12-29 09:12 ET (section 3) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
 | 4 | Graded outcome answers | 1 to 2 | not started |
 | 5 | Number-aware loss for LVEF | 1 | not started |
@@ -244,7 +266,8 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 
 | Question | Why it is his | Asked on |
 |---|---|---|
-| Lock and test on DeepECG-Bench? After E4 there will be a candidate checkpoint (best so far on validation: macro item score 0.790 against 0.720 published) | The test set is read once per locked model, and the targets in section 1 are still "proposed" | 2026-12-26 |
+| The item score and the balanced accuracy of the outcome answers now pull in opposite directions (AFib item score 0.683 to 0.745, balanced accuracy 0.629 to 0.588). Which one does the next model favour? | Two targets trade off | 2026-12-29 |
+| Lock and test on DeepECG-Bench? The candidate is the E4 cycle 3 checkpoint (validation macro item score 0.802 against 0.720 published) | The test set is read once per locked model, and the targets in section 1 are still "proposed" | 2026-12-26 |
 | E3 "more steps" rule: does the loss on the pericarditis category (5 questions) count? | The rule as written lacked the "at least 30 questions" clause | 2026-12-26 |
 | Confirm or revert: E4 keeps occlusion-severity questions on a weighted draw instead of taking all of them (E3 consequence) | Departs from a pre-registered consequence | 2026-12-26 |
 | Which GPUs, from when (or the H200 node), for the training runs? | Experiment 1 took a free card by itself; GPU 0 is kept free at his request | 2026-12-21 |
