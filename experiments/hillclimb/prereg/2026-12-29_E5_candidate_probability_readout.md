@@ -56,3 +56,36 @@ About 3 hours on one card (E1: 5,383 generations on the fitting half).
 ## Amendments (Robert only, dated, before the result exists)
 
 None.
+
+## Result and decision (2026-12-29, written after the run)
+
+Fitting-half pass on GPU 2, 2026-12-29 09:12 to 10:29 ET (5,383 generations); scored 10:30 ET. Table:
+`experiments/hillclimb/results/E5/e5_results.md` and `.json`. Selection set, 1,000 paired patient-level
+bootstraps. Balanced accuracy:
+
+| Outcome | n (positives) | Candidate, written | Candidate, probability | Probability minus written | Published, written | Published, probability |
+|---|---|---|---|---|---|---|
+| Structural heart disease | 1,016 (358) | 0.657 | 0.686 | +0.028 (0.004 to 0.053) | 0.638 | 0.661 |
+| Acute coronary occlusion | 851 (70) | 0.809 | 0.811 | +0.002 (−0.024 to 0.033) | 0.805 | 0.851 |
+| AFib within 5 years | 2,498 (547) | 0.588 | 0.545 | −0.043 (−0.071 to −0.016) | 0.629 | 0.558 |
+| LVEF 40% or less (descriptive) | 721 (117) | 0.737 | 0.688 | −0.049 (−0.101 to 0.007) | 0.782 | 0.714 |
+| Mean of the first three | | 0.685 | 0.681 | −0.004 (−0.020 to 0.012) | 0.690 | 0.690 |
+
+Decisions by the pre-registered rule: structural heart disease **go as a readout**; occlusion **same**; AFib
+**stop**.
+
+What this means, reported as found:
+- **The probability readout does not recover the outcome questions.** Over the three outcomes it is level with
+  the candidate's written answers (−0.004) and with the published model's written answers (−0.010, −0.027 to
+  0.009). The gain on structural heart disease is offset by the loss on AFib.
+- On the published model the same readout was adopted for occlusion (+0.046); on the candidate it gives nothing
+  there (+0.002), and the candidate's occlusion probability readout is below the published model's (−0.040,
+  −0.077 to −0.001). The candidate's structural heart disease probability readout is the best structural heart
+  disease number of the campaign (0.686; published written 0.638, +0.048, 0.021 to 0.074).
+- The limit on the outcome questions is the ranking the model can produce (AUROC of the probability: 0.74
+  structural heart disease, 0.90 occlusion, 0.58 AFib; dedicated models on the benchmark: 0.735, 0.857, 0.759
+  balanced accuracy in HANDOFF section 1), not the format of the answer and not the decision point. For AFib and
+  LVEF the written answer carries more than the Yes/No probability.
+- Whether an answer read from the probability may count in the headline remains Robert's ruling.
+
+Deviation: none.
