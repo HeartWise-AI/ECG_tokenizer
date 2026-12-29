@@ -1,6 +1,6 @@
 # Handoff: DeepECG-Tok hill climb on DeepECG-Bench
 
-Last updated 2026-12-29 10:32 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
+Last updated 2026-12-29 10:34 ET. Read this first. Branch `feat/ra-hillclimb-lit-sweep` of HeartWise-AI/ECG_tokenizer
 (local commit, not pushed). Older program brief: `docs/tokenizer_aux_loss/NEXT_STEPS.md` (August) and the Notion
 page "NEXT STEPS — ECG Tokenizer / Bridge / LLM" (status of 2026-09-23).
 
@@ -55,7 +55,7 @@ sample `eval_subset_s3000` overlaps it and is retired for selection.
 
 ## 3. Running now
 
-**Nothing of this campaign is running or queued** (2026-12-29 10:35 ET). Experiment 5 ended at 10:30 ET
+**Nothing of this campaign is running or queued** (2026-12-29 10:32 ET). Experiment 5 ended at 10:30 ET
 (section 4). The next step waits for Robert's decisions (section 8).
 
 **GPU 0 is off limits** (Robert, relayed by the session 32_DEEPECHO on 2026-12-22: kept for the queued EchoJEPA
@@ -268,10 +268,10 @@ Full table with evidence and the "not worth a run" list: `experiments/literature
 | 2c | E4: two more 2,000-step cycles (6,000 and 8,000 steps) with all culprit-artery questions | 36 h training + 2 x 8 h decoding | **done 2026-12-29**: 6,000 steps kept (macro 0.802), 8,000 not kept (section 4) |
 | 2d | E5: Yes/No probability readout of the outcome questions on the candidate (inference only) | 1.3 h | **done 2026-12-29**: structural heart disease go, occlusion same, AFib stop; mean unchanged (section 4) |
 | 3 | Classifier findings written into the prompt, with hint dropout | hints 1, screen 1.5, full 6 to 12 | not started; needs Robert's ruling |
-| 4 | Graded outcome answers | 1 to 2 | not started |
-| 5 | Number-aware loss for LVEF | 1 | not started |
+| 4 | Graded outcome answers | 1 to 2 | not started; **waits for Robert** (2026-12-29): re-weighting positives raises balanced accuracy and lowers the item score, which is the open trade-off of section 8 |
+| 5 | Number-aware loss for LVEF | 1 | not started; low priority (2026-12-29): its expected gain (error of 6.5 to 7.5 points) is already passed by the candidate (6.19) |
 | 6 | Report-verified answers | 1 to 2 per million reports + 6 to 12 | not started |
-| 7 | Reinforcement stage with the label-set F1 reward | under 1 to screen | not started |
+| 7 | Reinforcement stage with the label-set F1 reward | under 1 to screen | not started; `scripts/grpo_openrlhf_v1.py` is written for the old answer format and reward, so it needs porting to the benchmark format before a screen (inspected 2026-12-29, not run) |
 
 ## 8. Open questions for Robert
 
