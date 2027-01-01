@@ -1061,6 +1061,8 @@ class LLMFinetuningRunner(BaseRunner):
             # initialize metrics
             metrics: dict[str, float] = {}
             metrics['loss'] = outputs['loss'].item()  # type: ignore[index]
+            if not math.isfinite(metrics['loss']):
+                raise FloatingPointError(f"Non-finite {mode} loss at batch {batch_idx}")
             pattern_loss_value = outputs.get('pattern_loss')
             if pattern_loss_value is not None:
                 if torch.is_tensor(pattern_loss_value):

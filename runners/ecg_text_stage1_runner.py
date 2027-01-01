@@ -36,7 +36,10 @@ from utils.debug import ensure_dir
 import sys as _sys
 if "/volume/ECG_Dataset_QA" not in _sys.path:
     _sys.path.insert(0, "/volume/ECG_Dataset_QA")
-from dataset_generation.siglip_shared import SIGLIP_TARGETED_HARD_NEGATIVES
+try:
+    from dataset_generation.siglip_shared import SIGLIP_TARGETED_HARD_NEGATIVES
+except ModuleNotFoundError:  # that repository no longer ships the module: use the copy kept in this repo
+    from data.siglip_shared import SIGLIP_TARGETED_HARD_NEGATIVES
 
 
 @RunnerRegistry.register(RunnerName.ECG_TEXT_STAGE1)

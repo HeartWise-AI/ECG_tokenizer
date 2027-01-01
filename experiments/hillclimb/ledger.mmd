@@ -1,0 +1,30 @@
+flowchart TB
+N0["E1_original<br/>Published decoding<br/>val 0.714"]:::go
+N1["E1<br/>Corrected decoding<br/>val 0.720"]:::go
+N2["E2_control<br/>Old answer format<br/>val 0.704"]:::stop
+N3["E2<br/>Benchmark format<br/>val 0.763"]:::go
+N4["E3_rare<br/>All rare questions<br/>val 0.790"]:::go
+N5["E3<br/>4,000 steps<br/>val 0.788"]:::go
+N6["E4<br/>6,000 steps<br/>val 0.802"]:::go
+N7["E4_long<br/>8,000 steps<br/>val 0.798"]:::stop
+N8["E5<br/>Yes/No calibration<br/>same"]:::same
+N9["Test<br/>Local test queued<br/>plan"]
+N10["E6<br/>Outcome sampling queued<br/>plan"]
+N11["E7<br/>AFib vocabulary<br/>run"]:::run
+N12["E8<br/>Frozen finding heads<br/>run"]:::run
+N0 --> N1
+N1 --> N2
+N1 --> N3
+N1 --> N4
+N3 --> N5
+N5 --> N6
+N6 --> N7
+N6 --> N8
+N6 --> N9
+N6 --> N10
+N6 --> N11
+N1 --> N12
+classDef go fill:#b7e1b0,color:#111
+classDef same fill:#fff3a0,color:#111
+classDef stop fill:#f4a6a6,color:#111
+classDef run fill:#bcd7f5,color:#111
